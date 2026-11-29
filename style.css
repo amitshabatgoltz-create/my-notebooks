@@ -4312,3 +4312,5 @@ html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!import
 .adm-sch-no{margin-top:14px}.adm-sch-no summary{cursor:pointer;font-weight:700}
 .adm-sch-nolist{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;margin-top:8px}
 .adm-sch-nolist>div{display:flex;flex-direction:column;padding:8px 10px;border-radius:10px;border:1px solid var(--line)}
+
+.adm-ask{font-size:12px;color:var(--muted)}.adm-ask.p{color:#2563EB}.adm-ask.x{color:#C2410C}

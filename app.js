@@ -3774,12 +3774,14 @@ async function classInvite() {
 if (location.hostname === 'localhost') window.__classTest = (d, tt) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; school = { n: 'בדיקה', g: 8, k: 3 }; classData = d; ttReady = true; if (tt === 'empty') timetable = { days: {} }; try { localStorage.removeItem('clsHide:localtest'); localStorage.setItem('clsPopTT:localtest', '1'); } catch {} $('home').classList.remove('hidden'); classPaint(); };   // רק לבדיקה מקומית
 // (26.11.2026, עמית: "שיקפוץ להם") פעם אחת החלון קופץ לבד – רק כשאין חלון אחר פתוח (תיבת הרצף, הסבר לומיקס, סיור). אחר כך נשאר הכרטיס
 let schPopT = 0;
+// (29.11.2026, עמית) בניהול האתר רואים אם החלון קפץ (p) ואם סגרו בלי למלא (x) – stats.schAsk
+const schAskMark = k => { if (!me || isAdmin()) return; setDoc(statsDoc(me.uid), { schAsk: { [k]: Date.now() } }, { merge: true }).catch(() => {}); };
 function schoolPopSoon(left = 10) {
   clearTimeout(schPopT);
   schPopT = setTimeout(() => {
     if (!me || school || schLs('schPop2') || $('homeSchool').classList.contains('hidden')) return;
     if ($('home').classList.contains('hidden') || document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap')) { if (left) schoolPopSoon(left - 1); return; }
-    schLs('schPop2', Date.now()); track('school_open', { from: 'pop' }); schoolDialog();
+    schLs('schPop2', Date.now()); track('school_open', { from: 'pop' }); schAskMark('p'); schoolDialog();
   }, 6000);
 }
 // ===== הוספה למסך הבית בטלפון (27.11.2026, אבא) – מהכניסה השנייה, כרטיס במסך הבית (רק כשאין כרטיס מחברת ראשונה/בית ספר) =====
@@ -3830,7 +3832,7 @@ function pwaIosHelp() {
   });
 }
 $('homeSchoolGo').onclick = () => { track('school_open', { from: 'card' }); schoolDialog(); };
-$('homeSchoolSkip').onclick = () => { const sk = schLs('schSkip2') || { n: 0 }; schLs('schSkip2', { n: sk.n + 1, t: Date.now() }); track('school_skip', { n: sk.n + 1 }); schoolPaint(); };
+$('homeSchoolSkip').onclick = () => { const sk = schLs('schSkip2') || { n: 0 }; schLs('schSkip2', { n: sk.n + 1, t: Date.now() }); track('school_skip', { n: sk.n + 1 }); schAskMark('x'); schoolPaint(); };
 $('schoolBtn').addEventListener('click', () => { $('userMenu').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); track('school_open', { from: 'menu' }); schoolDialog(); });
 const schNorm = s => String(s || '').replace(/["'״׳`\-–.,()]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 async function schoolListGet() {
@@ -3892,7 +3894,7 @@ function schoolDialog() {
     q.addEventListener('input', paintRes);
     picked.querySelector('.sch-chg').onclick = () => { pick = null; paintPick(); q.focus(); paintRes(); };
     d.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { g = +b.dataset.g; paintG(); });
-    d.querySelector('[data-a="x"]').onclick = closeDialog;
+    d.querySelector('[data-a="x"]').onclick = () => { if (!school) schAskMark('x'); closeDialog(); };
     ok.onclick = async () => {
       if (ok.disabled) return; ok.disabled = true;
       const v = { c: +pick.c || 0, n: pick.n, t: pick.t || '', g, k };
@@ -10467,7 +10469,7 @@ function admSchools(list) {
     ${Object.keys(gr).length ? `<h4>לפי שכבה</h4><div class="adm-sch-cls">${Object.entries(gr).sort((a, b) => gOrd(a[0]) - gOrd(b[0])).map(([g, n]) => `<span class="chip-btn"><b>${esc(g)}</b> ${kids(n)}</span>`).join('')}</div>` : ''}
     <h4>לפי בית ספר וכיתה</h4>
     ${rows.length ? `<div class="adm-sch-list">${rows.map(s => `<div class="adm-sch-row"><div><b dir="auto">${esc(s.n)}</b>${s.t ? ` <small class="muted-s">${esc(s.t)}</small>` : ''}</div><span class="adm-sch-n">${s.users}</span><div class="adm-sch-cls">${Object.entries(s.cls).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span class="chip-btn">${esc(c)}: ${kids(n)}</span>`).join('')}</div></div>`).join('')}</div>` : '<p class="noev">עוד אף אחד לא מילא.</p>'}
-    ${no.length ? `<details class="adm-sch-no"><summary>מי עוד לא מילא (${no.length})</summary><div class="adm-sch-nolist">${no.map(u => `<div><button type="button" class="link adm-user" data-uid="${esc(u.id)}" dir="auto">${esc(u.name || u.email || 'משתמש')}</button><small class="muted-s">נכנס ${ago(u.last)}</small></div>`).join('')}</div></details>` : ''}</div>`;
+    ${no.length ? `<details class="adm-sch-no"><summary>מי עוד לא מילא (${no.length})</summary><div class="adm-sch-nolist">${no.map(u => `<div><button type="button" class="link adm-user" data-uid="${esc(u.id)}" dir="auto">${esc(u.name || u.email || 'משתמש')}</button><small class="muted-s">נכנס ${ago(u.last)}</small><small class="adm-ask${u.schAsk && u.schAsk.x ? ' x' : u.schAsk && u.schAsk.p ? ' p' : ''}">${u.schAsk && u.schAsk.x ? 'ראה את החלון וסגר בלי למלא' : u.schAsk && u.schAsk.p ? 'החלון קפץ לו' : 'עוד לא ראינו שהחלון קפץ'}</small></div>`).join('')}</div></details>` : ''}</div>`;
 }
 // מאיפה הגיעו (29.11.2026): מטיקטוק (stats.src = 'tt', מהקישור בביו), דרך חבר (ref), ושאר
 const SRC_NAMES = { tt: 'טיקטוק', ig: 'אינסטגרם', yt: 'יוטיוב', wa: 'וואטסאפ' };

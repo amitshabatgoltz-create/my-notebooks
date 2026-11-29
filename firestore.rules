@@ -60,8 +60,9 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow get: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'email', 'first', 'last', 'lastDay', 'nb', 'device', 'ai', 'ref', 'mins', 'days', 'sch', 'src'])
+        && request.resource.data.keys().hasOnly(['name', 'email', 'first', 'last', 'lastDay', 'nb', 'device', 'ai', 'ref', 'mins', 'days', 'sch', 'src', 'schAsk'])
         && (!('src' in request.resource.data) || (request.resource.data.src is string && request.resource.data.src.size() <= 12))
+        && (!('schAsk' in request.resource.data) || (request.resource.data.schAsk is map && request.resource.data.schAsk.keys().hasOnly(['p', 'x'])))
         && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() < 100))
         && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() < 200))
         && (!('device' in request.resource.data) || (request.resource.data.device is string && request.resource.data.device.size() < 40))
