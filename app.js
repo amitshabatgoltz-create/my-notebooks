@@ -242,7 +242,7 @@ function subscribe() {
     $('loading').classList.add('hidden');
     const allNb = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     notebooks = allNb.filter(n => !n.trashed); nbSnapOk = true; trash = allNb.filter(n => n.trashed).sort((a, b) => b.trashed - a.trashed);
-    ownRemote(snap); waMerge(); starterNbs(allNb);
+    ownRemote(snap); waMerge(); starterNbs(allNb); if (!snap.metadata.fromCache) shareLockOld(allNb);
     purgeTrash(); renderTrashBtn();
     // עומס: בכל שמירה אוטומטית (כל ~1.2 שנ׳ בזמן כתיבה) מגיע עדכון. מציירים את כל הרשימה רק כשהיא על המסך
     if (!$('library').classList.contains('hidden')) renderGrid(); else renderSide();
@@ -264,6 +264,18 @@ let starterBusy = false, starterJust = false;
 // מחברת שמחקת לא חוזרת). פעם אחת לכל משתמש. לפני כל כתיבה בודקים בשרת שהמחברת עוד לא קיימת (לא דורסים תוכן)
 const STARTER_ALIAS = { sci: ['מדעים', 'מדע', 'מדעי הטבע', 'science'], geo: ['גאוגרפיה', 'גיאוגרפיה', 'גאו', 'גיאו', 'geography'], heb: ['עברית', 'לשון', 'הבעה'], tanach: ['תנך', 'מקרא', 'tanach', 'bible'], eng: ['אנגלית', 'english'], math: ['מתמטיקה', 'מתימטיקה', 'חשבון', 'math'] };
 const starterHas = (allNb, k) => allNb.some(n => !isPres(n) && (n.id === 'starter-' + k || STARTER_ALIAS[k].some(a => { const x = squash(a).toLowerCase(); return squash((n.title || '') + ' ' + (n.subject || '')).toLowerCase().includes(x); })));
+// (29.11.2026, עמית) מחברות ששיתפתי לפני "שיתוף בבקשה" – נועלים בשקט: מי שכבר נכנס נשאר, וכל חדש בוחר תפקיד ושולח בקשה
+let shareLockDone = false;
+async function shareLockOld(allNb) {
+  if (shareLockDone || !me) return; shareLockDone = true;
+  for (const n of (allNb || []).filter(x => x.shareId && !x.shareLocked && !x.trashed)) {
+    try {
+      await updateDoc(shareDoc(n.shareId), { locked: true });
+      if (n.viewId) await updateDoc(shareDoc(n.viewId), { locked: true }).catch(() => {});
+      await updateDoc(nbDoc(n.id), { shareLocked: true }); n.shareLocked = true;
+    } catch (e) { console.warn('lock old share', e); }
+  }
+}
 async function starterNbs(allNb) {
   if (!me || starterBusy || shareParam) return;
   const uid = me.uid, LS = 'starter2:' + uid; let seen = ''; try { seen = localStorage.getItem(LS) || ''; } catch {}
@@ -5161,6 +5173,9 @@ async function approveReq(O, q, mode) {
   try {
     await setDoc(memberDoc(q.sid, q.id), { name: String(q.name || 'חבר').slice(0, 79), ...(q.email ? { email: String(q.email) } : {}), mode, at: Date.now() });
     await deleteDoc(doc(db, 'shares', q.sid, 'requests', q.id)).catch(() => {});
+    // מחברת ישנה (צפייה/עותק): כשמאשרים עריכה – המחברת עוברת לעריכה משותפת, כדי שהשינויים יעברו בזמן אמת
+    const nbe = notebooks.find(x => x.shareId === q.sid);
+    if (mode === 'edit' && nbe && nbe.shareMode !== 'edit') { await updateDoc(shareDoc(q.sid), { mode: 'edit' }).catch(() => {}); await updateDoc(nbDoc(nbe.id), { shareMode: 'edit' }).catch(() => {}); nbe.shareMode = 'edit'; if (openId === nbe.id) { stopLive(); startLive(q.sid, clean($('editor').innerHTML)); } }
     if (me) deleteDoc(doc(db, 'users', me.uid, 'shareReqs', q.sid + '_' + q.id)).catch(() => {});
     toast(`${q.name || 'החבר'} אושר ${mode === 'edit' ? 'לעריכה' : 'לצפייה'} ✓ המחברת נפתחת אצלו`);
   } catch (e) { console.error(e); toast('לא הצלחתי לאשר'); }
