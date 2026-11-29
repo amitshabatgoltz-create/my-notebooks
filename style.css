@@ -4283,3 +4283,7 @@ html:is([data-pbg^="s-"],[data-pbg^="t-"],[data-pbg="photo"]) body:not([data-vie
 /* רקע מיוחד: הלשוניות של ניהול האתר וכפתורים שעומדים ישר על הרקע – על משטח, כדי שיראו אותם (29.11.2026) */
 html[data-pbg] body:not([data-view="notebook"]) .adm-tabs{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 4px 18px -8px rgba(0,0,0,.35)}
 html[data-pbg] body:not([data-view="notebook"]) .tt-head-btns .btn-ghost{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--ink)}
+.bq-lx{flex:none;display:inline-flex;align-items:center;gap:3px;font-style:normal;font-size:13px;font-weight:800;color:#2563EB;margin-inline-start:auto}
+.bq.ok .bq-lx{opacity:.5}
+.bq-lx svg{width:16px;height:16px}
+.bq-lx+.bq-go{margin-inline-start:8px}

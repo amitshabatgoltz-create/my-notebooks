@@ -10995,6 +10995,8 @@ let questCallFn = null;
 function questClaim(k) { if (!me) return; try { if (!questCallFn) questCallFn = httpsCallable(getFunctions(fb, 'europe-west1'), 'questDone', { timeout: 20000 }); questCallFn({ k }).catch(() => {}); } catch {} }
 const QUEST_DEF = { day: { t: 'להיכנס לאתר', done: 'נכנסת – הרצף נשמר' }, ocr: { t: 'לצלם לוח ולהכניס למחברת', done: 'צילמת לוח', go: 'לצלם' }, ask: { t: 'לשאול את העוזר שאלה', done: 'שאלת את העוזר', go: 'לשאול' }, fc: { t: 'להכין כרטיסיות ולעבור על 5', done: 'עברת על כרטיסיות', go: 'למחברות' }, sum: { t: 'לעשות סיכום ולשמור אותו', done: 'עשית סיכום', go: 'למחברות' }, nb: { t: 'לכתוב במחברת (לפחות 30 אותיות)', done: 'כתבת במחברת', go: 'למחברות' }, pr: { t: 'לעשות דף תרגול ולשמור אותו', done: 'עשית דף תרגול', go: 'לתרגל' } };
 const QUEST_PAIRS = [['ocr', 'fc'], ['ask', 'sum'], ['nb', 'ocr'], ['fc', 'ask'], ['sum', 'pr'], ['ocr', 'ask'], ['nb', 'fc'], ['pr', 'ask']];
+// כמה לומיקס כל צעד נותן – לפי EARN בשרת (לשנות בשניהם)
+const QUEST_LX = { day: 5, ocr: 2, ask: 1, fc: 2, sum: 2, nb: 5, pr: 2 };
 const questsToday = () => { const d = usageDay(), n = QUEST_PAIRS.length; return ['day', ...QUEST_PAIRS[((d % n) + n) % n]].map(k => ({ k, ...QUEST_DEF[k] })); };
 const QUEST_BONUS = 10;
 const EARN_LIST = [['day', 5, 1, 'כל יום שנכנסים'], ['ocr', 2, 3, 'כל צילום לוח'], ['nb', 5, 2, 'כתיבה במחברת – כל מחברת פעם ביום'], ['big', 25, 1, 'ביום 7, 14 ו-30 ברצף'], ['ask', 1, 1, 'שאלה לעוזר'], ['fc', 2, 1, 'כרטיסיות שינון'], ['sum', 2, 1, 'סיכום למבחן'], ['pr', 2, 1, 'דף תרגול דומה'], ['quest', 10, 1, 'היום שלך: 3 מתוך 3 (המשימות מתחלפות כל יום)'], ['friend', 20, 0, 'כל חבר שמצטרף מהקישור שלך (עד 10 בחודש)']];
@@ -11129,7 +11131,7 @@ function shopPaint(d) {
       <div class="bd-streak"><span class="bd-fl"><svg aria-hidden="true"><use href="#i-flame"/></svg></span><span class="bd-tx"><b>${sN === 1 ? 'יום ראשון ברצף' : `יום ${sN} ברצף`}</b><small>השיא שלך: ${dStreak.best || sN} · ${dStreak.shield ? 'יש לך מגן: יום אחד שתפספס לא ישבור את הרצף' : 'אין מגן כרגע (חוזר כל 7 ימים, או בחנות)'}</small></span></div>
       <div class="bq-h"><b>היום שלך: ${qDone} מתוך 3</b><span>${today.quest ? 'השלמת את היום ✓' : `כל ה-3 = +${QUEST_BONUS} לומיקס`}</span></div>
       <div class="bq-bar"><i style="width:${Math.round(qDone / 3 * 100)}%"></i></div>
-      ${QUESTS.map(q => `<div class="bq${today[q.k] ? ' ok' : ''}"><i>${today[q.k] ? '✓' : ''}</i><span>${today[q.k] ? q.done : q.t}</span>${!today[q.k] && q.go ? `<button type="button" class="bq-go" data-go="${q.k}">${q.go}</button>` : ''}</div>`).join('')}
+      ${QUESTS.map(q => `<div class="bq${today[q.k] ? ' ok' : ''}"><i>${today[q.k] ? '✓' : ''}</i><span>${today[q.k] ? q.done : q.t}</span><em class="bq-lx" title="כמה לומיקס מקבלים">+${QUEST_LX[q.k] || 0}<svg aria-hidden="true"><use href="#i-lumix"/></svg></em>${!today[q.k] && q.go ? `<button type="button" class="bq-go" data-go="${q.k}">${q.go}</button>` : ''}</div>`).join('')}
       <p class="bq-note">נספר מכל מקום באתר. הכניסה שומרת על הרצף, ו-2 הצעדים האחרים מתחלפים כל יום.</p></div>
     <div class="bd-track" tabindex="0" aria-label="מסלול 30 הימים"><div class="tk-bar"><i style="--p:${Math.round((sD - 1) / 29 * 100)}%"></i></div><ol class="tk-row">${nodes}</ol></div>
     <p class="bq-note">★ = יום שהשלמת את כל 3 הצעדים</p>`;
