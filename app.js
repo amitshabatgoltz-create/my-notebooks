@@ -5127,7 +5127,10 @@ function ownerPeopleWatch(n) {
   const watch = id => onSnapshot(collection(db, 'shares', id, 'members'), snap => {
     if (ownerMem !== O) return;
     O.parts[id] = snap.docs.map(d => ({ id: d.id, sid: id, viaView: id !== sid, ...d.data() })).filter(p => p.id !== me.uid);
-    O.list = Object.values(O.parts).flat();
+    // (29.11.2026) מי שנכנס גם לעריכה וגם לקישור הצפייה – מופיע פעם אחת, עם ההרשאה של קישור העריכה
+    { const main = O.parts[sid] || [], vv = O.parts[vid] || [], has = new Map(main.filter(p => p.mode !== 'none').map(p => [p.id, p]));
+      vv.forEach(p => { const m = has.get(p.id); if (m && (p.at || 0) > (m.at || 0)) m.at = p.at; });
+      O.list = [...main, ...vv.filter(p => !has.has(p.id))]; }
     paintPeopleBtn(); if (O.onChange) O.onChange();
   }, e => console.warn('people', e));
   // 🙋 בקשות הצטרפות (למחברת נעולה)
