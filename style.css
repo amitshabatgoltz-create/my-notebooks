@@ -4287,3 +4287,10 @@ html[data-pbg] body:not([data-view="notebook"]) .tt-head-btns .btn-ghost{backgro
 .bq.ok .bq-lx{opacity:.5}
 .bq-lx svg{width:16px;height:16px}
 .bq-lx+.bq-go{margin-inline-start:8px}
+/* רקע מיוחד או תמונה (29.11.2026, עמית): כל עמוד (חוץ מהבית, העוזר והמחברת) יושב על משטח מט שקוף –
+   ככה כל שורה ומילה נקראת, לא משנה באיזה צבע התמונה. הרקע נשאר מסביב ובמסך הבית */
+html[data-pbg] body:not([data-view="notebook"]) main>.view:not(#home):not(#chatView):not(#notebook){background:color-mix(in srgb,var(--bg) 84%,transparent);backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);border-radius:26px;padding:18px 20px 26px;margin-top:10px;box-shadow:0 10px 40px -18px rgba(0,0,0,.45)}
+html[data-pbg] main>.view:not(#home) :is(.lib-head h2,.lib-head .sub,.crumb,.pres-sec>h3,.shared-me>h3,.view-title,.cal-head h2,.page-head h1,.page-head h2,.page-head p){color:inherit!important;text-shadow:none!important}
+html[data-pbg] main>.view:not(#home)>.empty{color:var(--muted)!important;text-shadow:none!important}
+@media (max-width:700px){html[data-pbg] body:not([data-view="notebook"]) main>.view:not(#home):not(#chatView):not(#notebook){padding:14px 12px 22px;border-radius:20px;margin-inline:-4px}}
+html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!important}
