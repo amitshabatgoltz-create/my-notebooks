@@ -4264,3 +4264,17 @@ html:is([data-pbg^="s-"],[data-pbg^="t-"],[data-pbg="photo"]) body:not([data-vie
 .share-more>summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--muted);padding:6px 2px}
 .share-more[open]>summary{margin-bottom:2px}
 .share-more .share-view2{margin-top:4px}
+
+/* בקשות להצטרף למחברת (29.11.2026) */
+.ask-box{display:flex;flex-direction:column;gap:10px;align-items:stretch;max-width:420px;margin-inline:auto}
+.ask-box p{margin:0}
+.ask-box textarea{font:inherit;font-size:15px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);resize:vertical}
+.rq-msg{display:block;margin-top:4px;font-style:normal;font-size:13px;color:var(--ink);background:var(--side);border-radius:10px;padding:6px 9px;white-space:pre-wrap;overflow-wrap:anywhere}
+.nm-ok2{background:transparent!important;color:var(--accent)!important;border:1px solid currentColor!important}
+.req-pop{position:fixed;z-index:60;inset-inline-start:16px;bottom:16px;width:min(360px,calc(100vw - 32px));display:flex;flex-direction:column;gap:10px}
+.rp-card{display:flex;gap:10px;align-items:flex-start;padding:14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 18px 40px -16px rgba(20,20,60,.35);animation:aiIn .35s var(--ease) both}
+.rp-t{flex:1;min-width:0;font-size:14.5px;line-height:1.45}
+.rp-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.rp-btns .btn{padding:7px 13px;font-size:13.5px}
+.rp-more{font-size:13px;color:var(--muted);text-align:center}
+@media (max-width:700px){.req-pop{bottom:calc(78px + env(safe-area-inset-bottom));inset-inline:16px;width:auto}}

@@ -172,8 +172,9 @@ service cloud.firestore {
         allow create: if request.auth != null && request.auth.uid == uid
           && exists(/databases/$(database)/documents/shares/$(shareId))
           && !exists(/databases/$(database)/documents/shares/$(shareId)/members/$(uid))
-          && request.resource.data.keys().hasOnly(['name', 'email', 'at'])
+          && request.resource.data.keys().hasOnly(['name', 'email', 'at', 'msg'])
           && request.resource.data.name is string && request.resource.data.name.size() < 80
+          && (!('msg' in request.resource.data) || (request.resource.data.msg is string && request.resource.data.msg.size() <= 200))
           && (!('email' in request.resource.data) || request.resource.data.email == request.auth.token.email);
       }
       // מי נמצא עכשיו במחברת

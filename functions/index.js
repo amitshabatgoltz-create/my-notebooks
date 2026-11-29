@@ -1184,3 +1184,20 @@ exports.pushTest = onCall({ region: 'europe-west1', secrets: [VAPID_PRIVATE], ti
   const n = await pushSendAll(pushLib(), subs, { title: 'התזכורות פועלות ✓', body: 'ככה זה ייראה: ערב לפני מבחן או שיעורי בית, תקבל/י כאן תזכורת.', tag: 'push-test' });
   return { ok: n > 0, n };
 });
+
+// 🙋 (29.11.2026, עמית) בקשה להצטרף למחברת משותפת: עותק אצל מי ששיתף (users/{owner}/shareReqs – האתר מציג כרטיס עם עריכה/צפייה/לא) + התראה לטלפון
+exports.shareReqNote = onDocumentWritten({ document: 'shares/{sid}/requests/{uid}', region: 'europe-west1', secrets: [VAPID_PRIVATE], retry: false }, async ev => {
+  const { sid, uid } = ev.params;
+  const sh = await db.doc(`shares/${sid}`).get(); if (!sh.exists) return;
+  const s = sh.data(), owner = s.owner; if (!owner) return;
+  const ref = db.doc(`users/${owner}/shareReqs/${sid}_${uid}`);
+  const after = ev.data && ev.data.after && ev.data.after.exists ? ev.data.after.data() : null;
+  if (!after) { await ref.delete().catch(() => {}); return; }
+  if (ev.data.before && ev.data.before.exists) return;   // רק בקשה חדשה
+  const name = String(after.name || 'חבר').slice(0, 79), title = String(s.title || 'מחברת').slice(0, 80);
+  await ref.set({ sid, uid, name, ...(after.email ? { email: String(after.email) } : {}), ...(after.msg ? { msg: String(after.msg).slice(0, 200) } : {}), title, nb: s.nb || '', viaView: !!s.src, at: Date.now() });
+  try {
+    const subs = (await db.collection(`users/${owner}/push`).get()).docs;
+    if (subs.length) await pushSendAll(pushLib(), subs, { title: `${name} רוצה להיכנס למחברת`, body: `"${shortT(title)}"${after.msg ? ' – ' + shortT(after.msg) : ''}\nלחצו כדי לבחור: עריכה או צפייה`, tag: `req-${sid}-${uid}` });
+  } catch (e) { console.warn('shareReq push', String(e && e.message).slice(0, 100)); }
+});

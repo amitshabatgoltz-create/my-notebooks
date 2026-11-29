@@ -221,7 +221,7 @@ onAuthStateChanged(auth, user => {
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
     $('password').value = '';
     const seenReady = seenPull(); seenReady.finally(() => setTimeout(welcomeMaybe, 1200));
-    showTab('home'); if (shareAsk) { const id = shareAsk; setTimeout(() => { if (shareAsk === id) toastAction('לחזור למחברת המשותפת שהייתה פתוחה?', 'פתיחה', () => openShare(id)); }, 1200); } subscribe(); subscribeEvents(); subscribeShared(); subscribeActivity(); subscribeTimetable(); subscribeActs(); subscribeGrades(); subscribeAiMem(); walletWatch(); schoolLoad(); schoolEnter(); setTimeout(resumeFocus, 300); refJoin().finally(() => { setTimeout(() => { statsPing(); statsEnter(); }, 4000); Promise.all([refLoad(), seenReady, streakLoad()]).then(() => { if (!refPushMaybe() && !refGuideMaybe()) invitePopMaybe(); }); }); refreshUnlimited().then(() => { paintAdmin(); try { refApply(); } catch {} }).catch(() => {});
+    showTab('home'); if (shareAsk) { const id = shareAsk; setTimeout(() => { if (shareAsk === id) toastAction('לחזור למחברת המשותפת שהייתה פתוחה?', 'פתיחה', () => openShare(id)); }, 1200); } subscribe(); subscribeEvents(); subscribeShared(); subscribeActivity(); subscribeTimetable(); subscribeActs(); subscribeGrades(); subscribeAiMem(); walletWatch(); shareReqWatch(); schoolLoad(); schoolEnter(); setTimeout(resumeFocus, 300); refJoin().finally(() => { setTimeout(() => { statsPing(); statsEnter(); }, 4000); Promise.all([refLoad(), seenReady, streakLoad()]).then(() => { if (!refPushMaybe() && !refGuideMaybe()) invitePopMaybe(); }); }); refreshUnlimited().then(() => { paintAdmin(); try { refApply(); } catch {} }).catch(() => {});
   } else {
     try { if (sessionStorage.getItem('pendingShare')) setTimeout(() => toastAction('שיתפו איתך מחברת 📒 צריך להתחבר כדי לפתוח אותה. אחרי ההתחברות היא תיפתח לבד', 'הבנתי', () => {}, 9000), 400); } catch {}
     if (unsubAiMem) { unsubAiMem(); unsubAiMem = null; } aiMem = []; refList = []; refLoaded = false; dStreak = null; if (walletOff) { walletOff(); walletOff = null; } wallet = null; $('chalkBtn')?.classList.add('hidden'); $('ccStreak')?.classList.add('hidden'); ['skin-gold', 'skin-chalk', 'skin-sunset', 'skin-ocean'].forEach(c => document.documentElement.classList.remove(c)); $('homeStreak')?.classList.add('hidden'); if (frWatchOff) { frWatchOff(); frWatchOff = null; } frGiftSeen = null; frFlagsOk = false; document.querySelectorAll('.fr-glow').forEach(e => e.classList.remove('fr-glow')); Object.assign(DAILY, DAILY_BASE); $('userBtn').classList.remove('amb', 'framed'); document.getElementById('accentStyle')?.remove(); delete document.documentElement.dataset.pbg; delete document.documentElement.dataset.htheme;
@@ -5011,13 +5011,12 @@ async function shareDialog() {
     const paint = () => {
       const cur = notebooks.find(x => x.id === openId) || n;
       if (!cur.shareId) {
-        d.innerHTML = '<h3>שיתוף עם חברים</h3><p>יוצרים קישור ושולחים אותו לחברים. מה מותר להם?</p>';
-        let mode = 'view';
+        // (29.11.2026, עמית) קישור אחד: כל מי שנכנס שולח בקשה, ואתה בוחר לכל אחד – עריכה או צפייה
+        d.innerHTML = '<h3>שיתוף עם חברים</h3><p>יוצרים קישור ושולחים אותו לחברים. כל מי שנכנס בקישור <b>שולח לך בקשה</b>, ואתה בוחר לכל אחד: <b>עריכה</b> ביחד, <b>צפייה</b> בלבד, או לא לאשר.</p>';
+        let mode = 'edit';
         const both = document.createElement('label'); both.className = 'sh-both hidden';
         both.innerHTML = '<input type="checkbox"><span><b>גם קישור נפרד לצפייה בלבד</b><small>שני קישורים: אחד שולחים למי שעורך, ואחד למי שרק קורא</small></span>';
-        d.appendChild(modePicker(mode, m => { mode = m; both.classList.toggle('hidden', m === 'view'); }));
-        d.appendChild(both);
-        d.insertAdjacentHTML('beforeend', '<p class="muted-s">בצפייה ובשמירת עותק אף אחד לא יכול לשנות את המחברת שלך. כל שינוי שתעשה יופיע אצלם לבד.</p>');
+        d.insertAdjacentHTML('beforeend', '<p class="muted-s">רק מי שאישרת נכנס. מי שקיבל את הקישור ממישהו אחר – גם הוא צריך את האישור שלך.</p>');
         const row = document.createElement('div'); row.className = 'row';
         const go = document.createElement('button'); go.className = 'btn btn-primary'; go.textContent = 'יצירת קישור';
         go.onclick = async () => {
@@ -5026,11 +5025,11 @@ async function shareDialog() {
             if (dirty) await flush();
             const ref = doc(collection(db, 'shares'));
             const nn = notebooks.find(x => x.id === openId) || n;
-            await setDoc(ref, { owner: me.uid, ownerName: me.displayName || (me.email || '').split('@')[0] || 'חבר', nb: nn.id, title: $('title').value.trim() || nn.title || 'מחברת', html: clean($('editor').innerHTML), color: nn.color || COLORS[0], ...lookOf(nn), mode, createdAt: Date.now(), updatedAt: Date.now() });
+            await setDoc(ref, { owner: me.uid, ownerName: me.displayName || (me.email || '').split('@')[0] || 'חבר', nb: nn.id, title: $('title').value.trim() || nn.title || 'מחברת', html: clean($('editor').innerHTML), color: nn.color || COLORS[0], ...lookOf(nn), mode, locked: true, createdAt: Date.now(), updatedAt: Date.now() });
             nn.shareMode = mode;
             if (mode === 'edit') startLive(ref.id, clean($('editor').innerHTML));
-            await updateDoc(nbDoc(nn.id), { shareId: ref.id, shareMode: mode });
-            nn.shareId = ref.id;
+            await updateDoc(nbDoc(nn.id), { shareId: ref.id, shareMode: mode, shareLocked: true });
+            nn.shareId = ref.id; nn.shareLocked = true;
             if (mode !== 'view' && both.querySelector('input').checked) await makeViewLink(nn).catch(e => { console.error(e); toast('הקישור לצפייה לא נוצר. אפשר ליצור אותו כאן למטה'); });
             paint();
           } catch (e) { console.error(e); go.disabled = false; go.textContent = 'יצירת קישור'; toast(e && e.code === 'permission-denied' ? 'צריך לעדכן את כללי האבטחה ב-Firebase (ראה README)' : 'לא הצלחתי ליצור קישור'); }
@@ -5155,24 +5154,26 @@ function findOldPeople(sid, vid) {
   appCheckReady.then(() => peopleCall({ ids: [sid, vid].filter(Boolean) })).then(r => { const k = r && r.data && r.data.added; if (k) toast(k === 1 ? 'נמצא עוד אדם אחד שנכנס למחברת בעבר ✓' : `נמצאו עוד ${k} אנשים שנכנסו למחברת בעבר ✓`); })
     .catch(e => { console.warn('sharePeople', e); oldPeopleDone.delete(key); });
 }
-async function approveReq(O, q) {
-  const nbk = notebooks.find(x => x.id === O.nb);
+async function approveReq(O, q, mode) {
+  const nbk = O && notebooks.find(x => x.id === O.nb);
+  mode = mode || (q.viaView ? 'view' : ((nbk && nbk.shareMode) || 'copy'));
   try {
-    await setDoc(memberDoc(q.sid, q.id), { name: String(q.name || 'חבר').slice(0, 79), ...(q.email ? { email: String(q.email) } : {}), mode: q.viaView ? 'view' : ((nbk && nbk.shareMode) || 'copy'), at: Date.now() });
+    await setDoc(memberDoc(q.sid, q.id), { name: String(q.name || 'חבר').slice(0, 79), ...(q.email ? { email: String(q.email) } : {}), mode, at: Date.now() });
     await deleteDoc(doc(db, 'shares', q.sid, 'requests', q.id)).catch(() => {});
-    toast(`${q.name || 'החבר'} אושר ✓ המחברת נפתחת אצלו`);
+    if (me) deleteDoc(doc(db, 'users', me.uid, 'shareReqs', q.sid + '_' + q.id)).catch(() => {});
+    toast(`${q.name || 'החבר'} אושר ${mode === 'edit' ? 'לעריכה' : 'לצפייה'} ✓ המחברת נפתחת אצלו`);
   } catch (e) { console.error(e); toast('לא הצלחתי לאשר'); }
 }
 async function rejectReq(q) {
-  try { await deleteDoc(doc(db, 'shares', q.sid, 'requests', q.id)); toast('הבקשה נדחתה'); } catch (e) { console.error(e); toast('לא הצלחתי'); }
+  try { await deleteDoc(doc(db, 'shares', q.sid, 'requests', q.id)); if (me) deleteDoc(doc(db, 'users', me.uid, 'shareReqs', q.sid + '_' + q.id)).catch(() => {}); toast('הבקשה נדחתה'); } catch (e) { console.error(e); toast('לא הצלחתי'); }
 }
 const reqHtml = (q, cls) => `<div class="${cls}" data-q="${esc(q.id)}" data-qs="${esc(q.sid)}"><span class="pp-av">${esc(String(q.name || '?').trim().charAt(0))}</span>
-  <span class="nm-t"><b dir="auto">${esc(String(q.name || 'חבר'))}</b><small dir="ltr">${q.email ? esc(String(q.email)) : ''}</small></span>
-  <button type="button" class="nm-ok" data-ok>אישור</button><button type="button" class="nm-no" data-no>דחייה</button></div>`;
+  <span class="nm-t"><b dir="auto">${esc(String(q.name || 'חבר'))}</b><small dir="ltr">${q.email ? esc(String(q.email)) : ''}</small>${q.msg ? `<i class="rq-msg" dir="auto">${esc(String(q.msg))}</i>` : ''}</span>
+  ${q.viaView ? '' : '<button type="button" class="nm-ok" data-ok="edit">עריכה</button>'}<button type="button" class="nm-ok nm-ok2" data-ok="view">צפייה</button><button type="button" class="nm-no" data-no>לא</button></div>`;
 function bindReqs(root, O) {
   root.querySelectorAll('[data-q]').forEach(row => {
     const q = O.reqs.find(x => x.id === row.dataset.q && x.sid === row.dataset.qs); if (!q) return;
-    row.querySelector('[data-ok]').onclick = e => { e.currentTarget.disabled = true; approveReq(O, q); };
+    row.querySelectorAll('[data-ok]').forEach(b => { b.onclick = e => { e.currentTarget.disabled = true; approveReq(O, q, b.dataset.ok); }; });
     row.querySelector('[data-no]').onclick = e => { e.currentTarget.disabled = true; rejectReq(q); };
   });
 }
@@ -5332,12 +5333,13 @@ async function askAccess(id) {
   if (shareParam !== id || shareLast) return;
   const paint = () => {
     $('shBody').innerHTML = sent
-      ? '<p class="sh-empty">הבקשה נשלחה ✓<br>כשמי ששיתף יאשר אותך, המחברת תיפתח כאן לבד.</p>'
-      : '<p class="sh-empty">רק מי שמי ששיתף אישר יכול לפתוח את המחברת הזו.<br><button type="button" class="btn btn-primary" id="askAcc" style="margin-top:14px">לבקש גישה</button></p>';
+      ? '<p class="sh-empty">הבקשה נשלחה ✓<br>מי ששיתף יקבל הודעה. כשהוא יאשר אותך, המחברת תיפתח כאן לבד.</p>'
+      : '<div class="sh-empty ask-box"><p>המחברת הזו נפתחת רק למי שמי ששיתף מאשר. שלח בקשה – והוא יבחר אם תוכל <b>לערוך</b> או רק <b>לצפות</b>.</p><textarea id="askMsg" maxlength="200" rows="2" dir="auto" placeholder="הודעה אליו (לא חובה) – למשל: אני מהכיתה, רוצה לעבוד איתך על זה"></textarea><button type="button" class="btn btn-primary" id="askAcc">שליחת בקשה</button></div>';
     const b = $('askAcc'); if (!b) return;
     b.onclick = async () => {
       b.disabled = true; b.textContent = 'שולח...';
-      const base = { name: myName(), at: Date.now() };
+      const msg = ($('askMsg')?.value || '').trim().slice(0, 200);
+      const base = { name: myName(), at: Date.now(), ...(msg ? { msg } : {}) };
       try { await setDoc(rq, { ...base, ...myEmail() }).catch(() => setDoc(rq, base)); sent = true; paint(); }
       catch (e) { console.error(e); if (e && e.code === 'permission-denied') { toast('המחברת הזו כבר לא זמינה'); dropShared(id); closeShare(); return; } toast('לא הצלחתי לשלוח. בדוק שיש אינטרנט ונסה שוב'); b.disabled = false; b.textContent = 'לבקש גישה'; }
     };
@@ -10980,6 +10982,34 @@ const QUEST_BONUS = 10;
 const EARN_LIST = [['day', 5, 1, 'כל יום שנכנסים'], ['ocr', 2, 3, 'כל צילום לוח'], ['nb', 5, 2, 'כתיבה במחברת – כל מחברת פעם ביום'], ['big', 25, 1, 'ביום 7, 14 ו-30 ברצף'], ['ask', 1, 1, 'שאלה לעוזר'], ['fc', 2, 1, 'כרטיסיות שינון'], ['sum', 2, 1, 'סיכום למבחן'], ['pr', 2, 1, 'דף תרגול דומה'], ['quest', 10, 1, 'היום שלך: 3 מתוך 3 (המשימות מתחלפות כל יום)'], ['friend', 20, 0, 'כל חבר שמצטרף מהקישור שלך (עד 10 בחודש)']];
 let wallet = null, walletOff = null, shopCall = null, shopTab = 'ai';
 const walletToday = () => (wallet && wallet.extra && wallet.extra.day === usageDay() ? wallet.extra : { add: {}, n: {} });
+// 🙋 (29.11.2026, עמית) בקשות להצטרף למחברות ששיתפתי – כרטיס קטן בפינה בכל מקום באתר, עם עריכה / צפייה / לא.
+// השרת (shareReqNote) מעתיק כל בקשה ל-users/{uid}/shareReqs/{sid}_{uid} ושולח התראה לטלפון
+let shareReqOff = null, shareReqList = [];
+function shareReqWatch() {
+  if (shareReqOff) shareReqOff();
+  shareReqOff = onSnapshot(collection(db, 'users', me.uid, 'shareReqs'), sn => {
+    shareReqList = sn.docs.map(d => ({ key: d.id, ...d.data() })).sort((a, b) => (a.at || 0) - (b.at || 0));
+    shareReqPaint();
+  }, e => { console.warn('shareReqs', e); shareReqOff = null; });
+}
+function shareReqPaint() {
+  let box = $('reqPop');
+  if (!shareReqList.length) { box?.remove(); return; }
+  if (!box) { box = document.createElement('div'); box.id = 'reqPop'; box.className = 'req-pop'; document.body.appendChild(box); }
+  box.innerHTML = shareReqList.slice(0, 3).map(r => `<div class="rp-card" data-k="${esc(r.key)}">
+    <span class="pp-av">${esc(String(r.name || '?').trim().charAt(0))}</span>
+    <div class="rp-t"><b dir="auto">${esc(String(r.name || 'חבר'))}</b> רוצה להיכנס למחברת <b dir="auto">${esc(String(r.title || 'מחברת'))}</b>${r.msg ? `<i class="rq-msg" dir="auto">${esc(String(r.msg))}</i>` : ''}
+    <div class="rp-btns">${r.viaView ? '' : '<button type="button" class="btn btn-primary" data-m="edit">עריכה</button>'}<button type="button" class="btn btn-ghost" data-m="view">רק צפייה</button><button type="button" class="btn btn-ghost danger-t" data-m="no">לא לאשר</button></div></div></div>`).join('')
+    + (shareReqList.length > 3 ? `<div class="rp-more">ועוד ${shareReqList.length - 3} בקשות</div>` : '');
+  box.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
+    const r = shareReqList.find(x => x.key === b.closest('[data-k]').dataset.k); if (!r) return;
+    b.closest('.rp-btns').querySelectorAll('button').forEach(x => x.disabled = true);
+    const q = { id: r.uid, sid: r.sid, name: r.name, email: r.email, viaView: r.viaView };
+    track('share_req', { a: b.dataset.m });
+    if (b.dataset.m === 'no') await rejectReq(q); else await approveReq(null, q, b.dataset.m);
+    deleteDoc(doc(db, 'users', me.uid, 'shareReqs', r.key)).catch(() => {});
+  });
+}
 function walletWatch() {
   if (walletOff) walletOff();
   walletOff = onSnapshot(doc(db, 'wallet', me.uid), sn => {
