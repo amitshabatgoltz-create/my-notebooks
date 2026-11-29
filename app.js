@@ -10449,11 +10449,27 @@ function admToday(list, tk, dMin, dAi, fmtMin, toolName) {
 }
 // בתי ספר וכיתות: כמה משתמשים בכל בית ספר, ובאיזה כיתות (25.11.2026)
 function admSchools(list) {
-  const has = list.filter(u => u.sch && u.sch.n); const by = {};
-  has.forEach(u => { const id = u.sch.c ? 'c' + u.sch.c : 'n' + schNorm(u.sch.n); const s = by[id] || (by[id] = { n: u.sch.n, t: u.sch.t || '', users: 0, cls: {} }); s.users++; const cl = classLabel(u.sch) || 'בלי כיתה'; s.cls[cl] = (s.cls[cl] || 0) + 1; });
+  // (29.11.2026, עמית) לשונית משלה: כמה מילאו, לפי שכבה, לפי בית ספר וכיתה, ומי עוד לא מילא
+  const now = Date.now(), wk = 7 * 864e5;
+  const has = list.filter(u => u.sch && u.sch.n), no = list.filter(u => !(u.sch && u.sch.n)).sort((a, b) => (b.last || 0) - (a.last || 0));
+  const noAct = no.filter(u => u.last && now - u.last < wk).length, pct = list.length ? Math.round(has.length / list.length * 100) : 0;
+  const by = {}, gr = {};
+  has.forEach(u => {
+    const id = u.sch.c ? 'c' + u.sch.c : 'n' + schNorm(u.sch.n); const s = by[id] || (by[id] = { n: u.sch.n, t: u.sch.t || '', users: 0, cls: {} });
+    s.users++; const cl = classLabel(u.sch) || 'בלי כיתה'; s.cls[cl] = (s.cls[cl] || 0) + 1;
+    const g = u.sch.g ? GRADE_HE[u.sch.g - 1] : 'בלי שכבה'; gr[g] = (gr[g] || 0) + 1;
+  });
   const rows = Object.values(by).sort((a, b) => b.users - a.users);
-  return `<div class="card adm-sch"><h3>בתי ספר וכיתות</h3><p class="muted-s">${has.length} מתוך ${list.length} משתמשים מילאו (הכרטיס מופיע להם מהכניסה ה-3).</p>
-    ${rows.length ? `<div class="adm-sch-list">${rows.map(s => `<div class="adm-sch-row"><div><b dir="auto">${esc(s.n)}</b>${s.t ? ` <small class="muted-s">${esc(s.t)}</small>` : ''}</div><span class="adm-sch-n">${s.users}</span><div class="adm-sch-cls">${Object.entries(s.cls).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span class="chip-btn">${esc(c)}: ${n === 1 ? 'ילד אחד' : n + ' ילדים'}</span>`).join('')}</div></div>`).join('')}</div>` : '<p class="noev">עוד אף אחד לא מילא.</p>'}</div>`;
+  const gOrd = g => { const k = GRADE_HE.indexOf(g); return k < 0 ? 99 : k; };
+  const ago = t => { if (!t) return 'לא ידוע'; const d = Math.floor((now - t) / 864e5); return d <= 0 ? 'היום' : d === 1 ? 'אתמול' : `לפני ${d} ימים`; };
+  const kids = n => n === 1 ? 'ילד אחד' : n + ' ילדים';
+  return `<div class="card adm-sch"><h3>בתי ספר וכיתות</h3>
+    <div class="adm-sch-sum"><div><b>${has.length}</b><span>מילאו</span></div><div class="no"><b>${no.length}</b><span>עוד לא מילאו</span></div><div><b>${rows.length}</b><span>בתי ספר</span></div></div>
+    <div class="adm-sch-bar" title="${pct}% מילאו"><i style="width:${pct}%"></i></div><p class="muted-s">${pct}% מהמשתמשים מילאו. מתוך מי שלא מילא, ${noAct} נכנסו השבוע.</p>
+    ${Object.keys(gr).length ? `<h4>לפי שכבה</h4><div class="adm-sch-cls">${Object.entries(gr).sort((a, b) => gOrd(a[0]) - gOrd(b[0])).map(([g, n]) => `<span class="chip-btn"><b>${esc(g)}</b> ${kids(n)}</span>`).join('')}</div>` : ''}
+    <h4>לפי בית ספר וכיתה</h4>
+    ${rows.length ? `<div class="adm-sch-list">${rows.map(s => `<div class="adm-sch-row"><div><b dir="auto">${esc(s.n)}</b>${s.t ? ` <small class="muted-s">${esc(s.t)}</small>` : ''}</div><span class="adm-sch-n">${s.users}</span><div class="adm-sch-cls">${Object.entries(s.cls).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span class="chip-btn">${esc(c)}: ${kids(n)}</span>`).join('')}</div></div>`).join('')}</div>` : '<p class="noev">עוד אף אחד לא מילא.</p>'}
+    ${no.length ? `<details class="adm-sch-no"><summary>מי עוד לא מילא (${no.length})</summary><div class="adm-sch-nolist">${no.map(u => `<div><button type="button" class="link adm-user" data-uid="${esc(u.id)}" dir="auto">${esc(u.name || u.email || 'משתמש')}</button><small class="muted-s">נכנס ${ago(u.last)}</small></div>`).join('')}</div></details>` : ''}</div>`;
 }
 // מאיפה הגיעו (29.11.2026): מטיקטוק (stats.src = 'tt', מהקישור בביו), דרך חבר (ref), ושאר
 const SRC_NAMES = { tt: 'טיקטוק', ig: 'אינסטגרם', yt: 'יוטיוב', wa: 'וואטסאפ' };
@@ -10469,7 +10485,7 @@ function admSources(list) {
 /* ---- ניהול האתר: לשוניות – תמונת מצב (דשבורד), ניתוח, היום, משתמשים, עוד (27.11.2026) ---- */
 // הנתונים לפי יום (days) נשמרים 21 יום ונספרים מ-12.11.2026, אז כל ההשוואות הן בתוך החלון הזה
 const ADM_DATA0 = '2026-11-12';
-const ADM_TABS = [['dash', 'תמונת מצב'], ['an', 'ניתוח'], ['today', 'היום'], ['users', 'משתמשים'], ['more', 'חנות, חברים ובתי ספר']];
+const ADM_TABS = [['dash', 'תמונת מצב'], ['an', 'ניתוח'], ['today', 'היום'], ['users', 'משתמשים'], ['more', 'חנות וחברים'], ['sch', 'בתי ספר']];
 let admTab = (() => { try { return localStorage.getItem('admTab') || 'dash'; } catch { return 'dash'; } })();
 const admKeys = (n, back = 0) => Array.from({ length: n }, (_, i) => key(new Date(Date.now() - (back + n - 1 - i) * 864e5)));
 const admOn = (u, k) => u.lastDay === k || !!(u.days && u.days[k]);
@@ -10708,7 +10724,8 @@ async function renderAdmin() {
     <div class="card"><h3>שימוש ב-AI (מאז שהתחלנו לספור)</h3>${Object.keys(aiTot).length ? `<div class="adm-ai">${Object.entries(aiTot).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div><b>${v}</b><span>${esc(USE_NAME[k] || k)}</span></div>`).join('')}</div>` : '<p class="noev">עוד אין שימוש.</p>'}
       <p class="muted-s">כמה בקשות נשלחו ל-Gemini בכל יום: <a href="https://console.firebase.google.com/project/my-notebooks-32ffd/overview" target="_blank" rel="noopener">Firebase</a> → AI Logic בתפריט. כמה נכנסים לאתר ומאיזה מכשיר: <a href="https://console.firebase.google.com/project/my-notebooks-32ffd/analytics" target="_blank" rel="noopener">Firebase → Analytics</a> (מתחיל להתמלא תוך יום).</p></div></div></div>
     <div class="adm-pane hidden" data-p="today">${admSiteAi(site)}${admToday(list, tk, dMin, dAi, fmtMin, toolName)}</div>
-    <div class="adm-pane hidden" data-p="more">${admSources(list)}${admShop(shopSt)}${admMarketers(list, brought, promoIds)}${admSchools(list)}</div>
+    <div class="adm-pane hidden" data-p="more">${admSources(list)}${admShop(shopSt)}${admMarketers(list, brought, promoIds)}</div>
+    <div class="adm-pane hidden" data-p="sch">${admSchools(list)}</div>
     <div class="adm-pane hidden" data-p="users"><div class="adm-ubar"><input type="search" id="admUq" placeholder="חיפוש לפי שם, אימייל או בית ספר" dir="auto"><div class="adm-seg adm-uf" role="group" aria-label="סינון">${[['all', 'הכל'], ['act', 'פעילים השבוע'], ['nw', 'חדשים השבוע'], ['risk', 'בסיכון']].map(([k, t]) => `<button type="button" data-uf="${k}" class="${k === admUf ? 'on' : ''}" aria-pressed="${k === admUf}">${t}</button>`).join('')}</div><span class="muted-s">מוצגים <b id="admUn">${list.length}</b></span></div>
     <div class="card"><h3>המשתמשים (${list.length})</h3><div class="adm-scroll"><table class="gr-table adm-table"><thead><tr><th>שם</th><th>אימייל</th><th>נרשם</th><th>נכנס לאחרונה</th><th>שעות כניסה היום</th><th>מחברות</th><th>זמן היום</th><th>זמן כולל</th><th>AI</th><th>לומיקס</th><th>הביא חברים</th><th>הגיע דרך</th><th>בית ספר</th><th>כיתה</th><th>מכשיר</th><th>קישור הזמנה</th></tr></thead><tbody>
       ${sorted.map(u => `<tr><td><button type="button" class="link adm-user" data-uid="${esc(u.id)}" title="מה הוא עשה בשבועות האחרונים">${esc(u.name || '–')}</button></td><td dir="ltr" class="adm-mail">${esc(u.email || '')}</td><td>${u.first ? esc(fmtDate(u.first)) : '–'}</td><td>${ago(u.last)}${u.last && now - u.last < day ? ` <small class="muted-s" dir="ltr">${hmIL(u.last)}</small>` : ''}</td><td dir="ltr" class="adm-tt">${hrsOf(u.days && u.days[tk]).join(' · ') || '–'}</td><td>${u.nb ?? '–'}</td><td>${fmtMin(dMin(u))}</td><td>${fmtMin(+u.mins || 0)}</td><td>${sumAi(u) || '–'}</td><td>${lx[u.id] ? `<b>${lx[u.id].bal || 0}</b> <small class="muted-s">(הרוויח ${lx[u.id].total || 0})</small>` : '–'}</td><td>${brought[u.id] ? `<b>${brought[u.id]}</b>` : '–'}</td><td>${u.ref ? `${esc((byId[u.ref] && byId[u.ref].name) || 'מישהו')} <button type="button" class="link adm-ref" data-uid="${esc(u.id)}">שינוי</button>` : `<button type="button" class="btn btn-ghost adm-ref" data-uid="${esc(u.id)}">שיוך</button>`}</td><td>${u.sch ? `${esc(u.sch.n || '')}${u.sch.t ? ` <small class="muted-s">${esc(u.sch.t)}</small>` : ''}` : '–'}</td><td>${esc(classLabel(u.sch)) || '–'}</td><td>${esc(u.device || '')}</td><td><button type="button" class="btn btn-ghost adm-inv" data-uid="${esc(u.id)}">העתקה</button></td></tr>`).join('')}

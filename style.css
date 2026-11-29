@@ -4302,3 +4302,13 @@ html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!import
 .ask-role b{font-size:15px}.ask-role small{font-size:12.5px;color:var(--muted)}
 .ask-role.on{border-color:var(--accent);background:var(--accent-soft)}.ask-role.on svg{color:var(--accent)}
 .rq-want{flex:none;font-size:12.5px;font-weight:700;color:var(--accent);margin-inline-end:4px}
+/* ניהול האתר – לשונית בתי ספר (29.11.2026) */
+.adm-sch-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.adm-sch-sum>div{display:flex;flex-direction:column;align-items:center;padding:10px;border-radius:14px;background:var(--accent-soft)}
+.adm-sch-sum>div.no{background:color-mix(in srgb,#F59F00 14%,var(--surface))}
+.adm-sch-sum b{font-size:26px;line-height:1.1}.adm-sch-sum span{font-size:13px;color:var(--muted)}
+.adm-sch-bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}.adm-sch-bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.adm-sch h4{margin:16px 0 6px}
+.adm-sch-no{margin-top:14px}.adm-sch-no summary{cursor:pointer;font-weight:700}
+.adm-sch-nolist{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;margin-top:8px}
+.adm-sch-nolist>div{display:flex;flex-direction:column;padding:8px 10px;border-radius:10px;border:1px solid var(--line)}
