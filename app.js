@@ -5014,7 +5014,7 @@ async function shareDialog() {
         d.innerHTML = '<h3>שיתוף עם חברים</h3><p>יוצרים קישור ושולחים אותו לחברים. מה מותר להם?</p>';
         let mode = 'view';
         const both = document.createElement('label'); both.className = 'sh-both hidden';
-        both.innerHTML = '<input type="checkbox" checked><span><b>גם קישור נפרד לצפייה בלבד</b><small>שני קישורים: אחד שולחים למי שעורך, ואחד למי שרק קורא</small></span>';
+        both.innerHTML = '<input type="checkbox"><span><b>גם קישור נפרד לצפייה בלבד</b><small>שני קישורים: אחד שולחים למי שעורך, ואחד למי שרק קורא</small></span>';
         d.appendChild(modePicker(mode, m => { mode = m; both.classList.toggle('hidden', m === 'view'); }));
         d.appendChild(both);
         d.insertAdjacentHTML('beforeend', '<p class="muted-s">בצפייה ובשמירת עותק אף אחד לא יכול לשנות את המחברת שלך. כל שינוי שתעשה יופיע אצלם לבד.</p>');
@@ -5060,6 +5060,7 @@ async function shareDialog() {
         cp.onclick = async () => { try { await navigator.clipboard.writeText(url); cp.textContent = 'הועתק ✓'; } catch { inp.select(); document.execCommand('copy'); cp.textContent = 'הועתק ✓'; } };
         box.append(inp, cp); d.appendChild(box);
         // קישור שני – לצפייה בלבד: חבר אחד עורך, חבר אחר רק רואה. השרת (shareMirror) מעתיק אליו כל שינוי
+        let vwBox = null;
         if (cm !== 'view') {
           const vw = document.createElement('div'); vw.className = 'share-view2';
           if (!cur.viewId) {
@@ -5089,11 +5090,11 @@ async function shareDialog() {
             };
             const vr = document.createElement('div'); vr.className = 'row'; vr.append(vwa, vx); vw.appendChild(vr);
           }
-          d.appendChild(vw);
+          vwBox = vw;
         }
         const row = document.createElement('div'); row.className = 'row';
         if (navigator.share) { const sh = document.createElement('button'); sh.className = 'btn btn-ghost'; sh.textContent = 'שליחה...'; sh.onclick = () => navigator.share({ title: cur.title || 'מחברת', text: `המחברת "${$('title').value || cur.title}" שלי`, url }).catch(() => {}); row.appendChild(sh); }
-        const wa = document.createElement('a'); wa.className = 'btn btn-ghost'; wa.target = '_blank'; wa.rel = 'noopener'; wa.textContent = 'וואטסאפ'; wa.href = 'https://wa.me/?text=' + encodeURIComponent(`המחברת "${$('title').value || cur.title}" שלי: ${url}`); row.appendChild(wa);
+        const wa = document.createElement('a'); wa.className = 'btn btn-ghost'; wa.target = '_blank'; wa.rel = 'noopener'; wa.textContent = 'וואטסאפ'; wa.href = 'https://wa.me/?text=' + encodeURIComponent(`המחברת "${$('title').value || cur.title}" שלי${cm === 'edit' ? ' – לעריכה ביחד' : ''}: ${url}`); row.appendChild(wa);
         const stop = document.createElement('button'); stop.className = 'btn btn-ghost danger-t'; stop.textContent = 'הפסקת שיתוף';
         stop.onclick = async () => {
           try { await deleteDoc(shareDoc(cur.shareId)); if (cur.viewId) await deleteDoc(shareDoc(cur.viewId)).catch(() => {}); await updateDoc(nbDoc(cur.id), { shareId: null, viewId: null, shareLocked: false }); cur.shareId = null; cur.viewId = null; cur.shareLocked = false; ownerPeopleWatch(cur); toast('הקישורים בוטלו. מי שקיבל אותם כבר לא יכול לפתוח את המחברת'); closeDialog(); }
@@ -5101,6 +5102,8 @@ async function shareDialog() {
         };
         const close = document.createElement('button'); close.className = 'btn btn-ghost'; close.textContent = 'סגירה'; close.onclick = closeDialog;
         row.append(stop, close); d.appendChild(row);
+        // (29.11.2026, עמית) קישור הצפייה למטה ומקופל – כדי שלא ישלחו אותו בטעות במקום קישור העריכה
+        if (vwBox) { const det = document.createElement('details'); det.className = 'share-more'; det.innerHTML = '<summary>קישור נוסף – לצפייה בלבד</summary>'; det.appendChild(vwBox); d.appendChild(det); }
       }
     };
     paint();
@@ -5354,10 +5357,13 @@ function openShare(id) {
   shareLast = null; watchMember(id);
   unsubView = onSnapshot(shareDoc(id), snap => { shareLast = snap; shareRender(id, snap); }, err => { console.error(err); if (memberModes.get(id) === 'none') { shareRemoved(id); return; } if (err.code === 'permission-denied' && me) { askAccess(id); return; } $('shTitle').textContent = 'לא הצלחתי לפתוח את המחברת'; $('shBody').innerHTML = '<p class="sh-empty">' + (err.code === 'permission-denied' ? 'אין גישה: הקישור בוטל, או שמי ששיתף נעל את המחברת רק לאנשים שברשימה שלו. אם קיבלת גישה – בדוק שאתה מחובר לאתר.' : 'בדוק שיש אינטרנט ונסה שוב.') + '</p>'; });
 }
+// (29.11.2026) מי שכבר עורך במחברת ופתח את קישור הצפייה שלה – עובר לקישור העריכה
+const shSrcTried = new Set();
 function shareRender(id, snap) {
   {
     if (!snap.exists()) { $('shTitle').textContent = 'המחברת לא זמינה'; $('shOwner').textContent = ''; $('shBody').innerHTML = '<p class="sh-empty">הקישור הזה בוטל, או שהמחברת נמחקה.</p>'; $('shCopy').classList.add('hidden'); if (me) deleteDoc(doc(db, 'users', me.uid, 'shared', id)).catch(() => {}); return; }
     const s = snap.data(); const mine = me && s.owner === me.uid;
+    if (me && !mine && s.src && !shSrcTried.has(id)) { shSrcTried.add(id); getDoc(memberDoc(s.src, me.uid)).then(m => { if (shareParam === id && m.exists() && m.data().mode === 'edit') { toast('יש לך הרשאה לערוך – פותח את המחברת לעריכה'); openShare(s.src); } }).catch(() => {}); }
     if (me && !mine && memWatch && memWatch.id === id && !memWatch.loaded) return;   // מחכים לדעת מה ההרשאה שלי לפני שמציגים
     if (me && !mine && memberModes.get(id) === 'none') { shareRemoved(id); return; }
     if (me && !mine) {

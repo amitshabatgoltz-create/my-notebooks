@@ -4258,3 +4258,9 @@ html[data-pbg] body:not([data-view="notebook"]) .topbar{background:color-mix(in 
 html:is([data-pbg^="s-"],[data-pbg^="t-"],[data-pbg="photo"]) body:not([data-view="notebook"]) .chat-empty h2{background:none;color:#fff;-webkit-text-fill-color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5),0 0 18px rgba(0,0,0,.3)}
 html:is([data-pbg^="s-"],[data-pbg^="t-"],[data-pbg="photo"]) body:not([data-view="notebook"]) .chat-empty>p{color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.55)}
 html:is([data-pbg^="s-"],[data-pbg^="t-"],[data-pbg="photo"]) body:not([data-view="notebook"]) .chat-panel.full .chat-head small{color:rgba(255,255,255,.92);text-shadow:0 1px 3px rgba(0,0,0,.55)}
+
+/* קישור הצפייה בחלון השיתוף – מקופל למטה (29.11.2026) */
+.share-more{margin:12px 0 0}
+.share-more>summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--muted);padding:6px 2px}
+.share-more[open]>summary{margin-bottom:2px}
+.share-more .share-view2{margin-top:4px}
