@@ -3615,7 +3615,9 @@ const schoolDoc = () => doc(db, 'users', me.uid, 'meta', 'school');
 const schLs = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k + ':' + me.uid) || 'null'); localStorage.setItem(k + ':' + me.uid, JSON.stringify(v)); } catch { return null; } };
 async function schoolLoad() {
   if (!me) return; const uid = me.uid; school = null; schoolLoaded = false;
-  try { const sn = await getDoc(schoolDoc()); if (!me || me.uid !== uid) return; school = sn.exists() && sn.data().n ? sn.data() : null; schoolLoaded = true; schoolPaint(); classLoad(); } catch {}
+  try { const sn = await getDoc(schoolDoc()); if (!me || me.uid !== uid) return; // (29.11.2026, עמית) רק בית ספר מהרשימה (עם סמל). מי שכתב שם בעצמו – כאילו לא מילא, והחלון יקפוץ שוב
+    const sd = sn.exists() ? sn.data() : null; if (sd && sd.n && !+sd.c) { try { localStorage.removeItem('schPop2:' + uid); localStorage.removeItem('schSkip2:' + uid); } catch {} }
+    school = sd && sd.n && +sd.c ? sd : null; schoolLoaded = true; schoolPaint(); classLoad(); } catch {}
 }
 // כניסה = פתיחה של האתר, או חזרה אליו אחרי חצי שעה בלי להיות בו (כמו statsEnter)
 function schoolEnter() {
@@ -3847,7 +3849,7 @@ function schoolFind(q) {
 }
 if (location.hostname === 'localhost') window.__schTest = () => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; schoolDialog(); };   // רק לבדיקה מקומית
 function schoolDialog() {
-  let pick = school ? { c: school.c || 0, n: school.n, t: school.t || '' } : null, g = school ? school.g || 0 : 0, k = school ? school.k || 0 : 0;
+  let pick = school && +school.c ? { c: school.c, n: school.n, t: school.t || '' } : null, g = school ? school.g || 0 : 0, k = school ? school.k || 0 : 0;
   dialog(d => {
     d.classList.add('sch-dlg');
     d.innerHTML = `<h3>בית הספר והכיתה שלך</h3><p class="muted-s">ככה נוכל לחבר אותך לחברים מהכיתה. רק את/ה ומנהלי האתר רואים את זה.</p>
@@ -3859,7 +3861,7 @@ function schoolDialog() {
       <div class="sch-btns"><button type="button" class="btn btn-ghost" data-a="x">${school ? 'סגירה' : 'לא עכשיו'}</button><button type="button" class="btn btn-primary" data-a="ok" disabled>שמירה</button></div>`;
     const q = d.querySelector('#schQ'), res = d.querySelector('.sch-res'), ok = d.querySelector('[data-a="ok"]'), picked = d.querySelector('.sch-picked'), search = d.querySelector('.sch-search');
     const kwrap = d.querySelector('.sch-kwrap'), kbox = d.querySelector('.sch-cls');
-    const valid = () => { ok.disabled = !(pick && pick.n && g); };
+    const valid = () => { ok.disabled = !(pick && pick.n && +pick.c && g); };
     const paintPick = () => {
       picked.classList.toggle('hidden', !pick); search.classList.toggle('hidden', !!pick);
       if (pick) picked.querySelector('.sch-pn').textContent = pick.n + (pick.t ? ' · ' + pick.t : '');
@@ -3881,11 +3883,7 @@ function schoolDialog() {
         b.innerHTML = `<b dir="auto">${esc(s.n)}</b><small>${esc(s.t)}</small>`;
         b.onclick = () => { pick = { c: s.c, n: s.n, t: s.t }; paintPick(); }; res.appendChild(b);
       });
-      if (v.length >= 2) {
-        const m = document.createElement('button'); m.type = 'button'; m.className = 'sch-opt sch-own';
-        m.innerHTML = `<b>לא מצאתי – לשמור "${esc(v.slice(0, 60))}"</b>`;
-        m.onclick = () => { pick = { c: 0, n: v.slice(0, 80), t: '' }; paintPick(); }; res.appendChild(m);
-      }
+      if (v.length >= 2) res.insertAdjacentHTML('beforeend', `<div class="sch-msg">${res.children.length ? 'לא רואה את בית הספר שלך?' : 'לא מצאתי.'} נסה לחפש לפי שם היישוב, או רק מילה אחת מהשם (למשל "אורט" או "יסודי").</div>`);
     };
     // הגיע מהזמנה לכיתה (?cl=סמל-שכבה-כיתה): ממלאים מראש, רק בודקים ושומרים
     const inv = !school && clsInvGet();
@@ -10451,7 +10449,7 @@ function admToday(list, tk, dMin, dAi, fmtMin, toolName) {
 function admSchools(list) {
   // (29.11.2026, עמית) לשונית משלה: כמה מילאו, לפי שכבה, לפי בית ספר וכיתה, ומי עוד לא מילא
   const now = Date.now(), wk = 7 * 864e5;
-  const has = list.filter(u => u.sch && u.sch.n), no = list.filter(u => !(u.sch && u.sch.n)).sort((a, b) => (b.last || 0) - (a.last || 0));
+  const okSch = u => u.sch && u.sch.n && +u.sch.c, has = list.filter(okSch), no = list.filter(u => !okSch(u)).sort((a, b) => (b.last || 0) - (a.last || 0));
   const noAct = no.filter(u => u.last && now - u.last < wk).length, pct = list.length ? Math.round(has.length / list.length * 100) : 0;
   const by = {}, gr = {};
   has.forEach(u => {
