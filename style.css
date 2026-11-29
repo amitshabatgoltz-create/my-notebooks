@@ -4280,3 +4280,6 @@ html:is([data-pbg^="s-"],[data-pbg^="t-"],[data-pbg="photo"]) body:not([data-vie
 @media (max-width:700px){.req-pop{bottom:calc(78px + env(safe-area-inset-bottom));inset-inline:16px;width:auto}}
 
 
+/* רקע מיוחד: הלשוניות של ניהול האתר וכפתורים שעומדים ישר על הרקע – על משטח, כדי שיראו אותם (29.11.2026) */
+html[data-pbg] body:not([data-view="notebook"]) .adm-tabs{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 4px 18px -8px rgba(0,0,0,.35)}
+html[data-pbg] body:not([data-view="notebook"]) .tt-head-btns .btn-ghost{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--ink)}
