@@ -4279,19 +4279,4 @@ html:is([data-pbg^="s-"],[data-pbg^="t-"],[data-pbg="photo"]) body:not([data-vie
 .rp-more{font-size:13px;color:var(--muted);text-align:center}
 @media (max-width:700px){.req-pop{bottom:calc(78px + env(safe-area-inset-bottom));inset-inline:16px;width:auto}}
 
-/* סקילים של העוזר (29.11.2026) */
-.sk-tag{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;margin:6px 0 -4px;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;color:var(--accent);background:var(--accent-soft)}
-.sk-tag svg{width:14px;height:14px}
-.sk-list{display:flex;flex-direction:column;gap:8px;margin:12px 0 14px;max-height:min(60vh,520px);overflow:auto}
-.sk-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
-.sk-row.off{opacity:.6}
-.sk-ic{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
-.sk-ic svg{width:20px;height:20px}
-.sk-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.sk-t b{font-size:15px}.sk-t small{font-size:12.5px;color:var(--muted);line-height:1.35}
-.sk-use{flex:none;padding:6px 11px;font-size:13px}
-.sk-sw{flex:none;width:40px;height:24px;border-radius:999px;border:0;background:var(--line);position:relative;cursor:pointer;padding:0}
-.sk-sw i{position:absolute;top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:inset-inline-start .2s}
-.sk-sw.on{background:var(--accent)}.sk-sw.on i{inset-inline-start:19px}
-@media (max-width:700px){.sk-row{flex-wrap:wrap}.sk-use{order:3;margin-inline-start:48px}}
-@media (max-width:700px){.sk-row{display:grid;grid-template-columns:38px 1fr auto;align-items:center}.sk-row .sk-use{grid-column:2/4;grid-row:2;order:0;margin:0;justify-self:start}}
+
