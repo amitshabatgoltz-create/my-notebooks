@@ -5038,11 +5038,12 @@ async function shareDialog() {
         row.append(go, no); d.appendChild(row);
       } else {
         const url = shareUrl(cur.shareId);
-        d.innerHTML = '<h3>המחברת משותפת ✓</h3><p>שלח את הקישור לחברים. הם יראו תמיד את הגרסה העדכנית. מה שבוחרים כאן חל על כולם – ואפשר לשנות לכל אחד בנפרד:</p>';
+        d.innerHTML = cur.shareLocked ? '<h3>המחברת משותפת ✓</h3><p>שלח את הקישור לחברים.</p>' : '<h3>המחברת משותפת ✓</h3><p>שלח את הקישור לחברים. הם יראו תמיד את הגרסה העדכנית. מה שבוחרים כאן חל על כולם – ואפשר לשנות לכל אחד בנפרד:</p>';
         const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'btn btn-ghost pp-open'; pb.innerHTML = `<svg aria-hidden="true"><use href="#i-users"/></svg>מי במחברת והרשאה לכל אחד${ownerMem && ownerMem.list.length ? ` (${ownerMem.list.length})` : ''}`;
         pb.onclick = () => { closeDialog(); peopleDialog(); }; d.appendChild(pb);
         const cm = cur.shareMode || 'copy';
-        d.appendChild(modePicker(cm, async m => {
+        if (cur.shareLocked) d.insertAdjacentHTML('beforeend', '<p class="muted-s">מי שנכנס בקישור בוחר אם הוא רוצה לערוך או לצפות ושולח לך בקשה. אתה מאשר או לא.</p>');
+        else d.appendChild(modePicker(cm, async m => {
           try {
             await updateDoc(shareDoc(cur.shareId), { mode: m }); await updateDoc(nbDoc(cur.id), { shareMode: m }); cur.shareMode = m;
             // לכולם: גם מי שכבר נכנס מקבל את ההרשאה החדשה (אחר כך אפשר לשנות לכל אחד ב"אנשים")
@@ -5052,7 +5053,7 @@ async function shareDialog() {
           }
           catch (e) { console.error(e); toast('לא הצלחתי לשנות'); }
         }));
-        d.insertAdjacentHTML('beforeend', `<div class="sh-lbl">${LINK_LBL[cm] || 'הקישור'}</div>`);
+        d.insertAdjacentHTML('beforeend', `<div class="sh-lbl">${cur.shareLocked ? 'הקישור לשליחה' : (LINK_LBL[cm] || 'הקישור')}</div>`);
         const box = document.createElement('div'); box.className = 'share-link';
         const inp = document.createElement('input'); inp.readOnly = true; inp.value = url; inp.dir = 'ltr'; inp.onclick = () => inp.select();
         const cp = document.createElement('button'); cp.className = 'btn btn-primary'; cp.textContent = 'העתקה';
@@ -5156,7 +5157,7 @@ function findOldPeople(sid, vid) {
 }
 async function approveReq(O, q, mode) {
   const nbk = O && notebooks.find(x => x.id === O.nb);
-  mode = mode || (q.viaView ? 'view' : ((nbk && nbk.shareMode) || 'copy'));
+  mode = q.viaView ? 'view' : (mode || q.want || (nbk && nbk.shareMode) || 'view');
   try {
     await setDoc(memberDoc(q.sid, q.id), { name: String(q.name || 'חבר').slice(0, 79), ...(q.email ? { email: String(q.email) } : {}), mode, at: Date.now() });
     await deleteDoc(doc(db, 'shares', q.sid, 'requests', q.id)).catch(() => {});
@@ -5169,11 +5170,11 @@ async function rejectReq(q) {
 }
 const reqHtml = (q, cls) => `<div class="${cls}" data-q="${esc(q.id)}" data-qs="${esc(q.sid)}"><span class="pp-av">${esc(String(q.name || '?').trim().charAt(0))}</span>
   <span class="nm-t"><b dir="auto">${esc(String(q.name || 'חבר'))}</b><small dir="ltr">${q.email ? esc(String(q.email)) : ''}</small>${q.msg ? `<i class="rq-msg" dir="auto">${esc(String(q.msg))}</i>` : ''}</span>
-  ${q.viaView ? '' : '<button type="button" class="nm-ok" data-ok="edit">עריכה</button>'}<button type="button" class="nm-ok nm-ok2" data-ok="view">צפייה</button><button type="button" class="nm-no" data-no>לא</button></div>`;
+  <small class="rq-want">${q.want === 'view' || q.viaView ? 'רוצה לצפות' : 'רוצה לערוך'}</small><button type="button" class="nm-ok" data-ok="">לאשר</button><button type="button" class="nm-no" data-no>לא</button></div>`;
 function bindReqs(root, O) {
   root.querySelectorAll('[data-q]').forEach(row => {
     const q = O.reqs.find(x => x.id === row.dataset.q && x.sid === row.dataset.qs); if (!q) return;
-    row.querySelectorAll('[data-ok]').forEach(b => { b.onclick = e => { e.currentTarget.disabled = true; approveReq(O, q, b.dataset.ok); }; });
+    row.querySelectorAll('[data-ok]').forEach(b => { b.onclick = e => { e.currentTarget.disabled = true; approveReq(O, q, b.dataset.ok || ''); }; });
     row.querySelector('[data-no]').onclick = e => { e.currentTarget.disabled = true; rejectReq(q); };
   });
 }
@@ -5334,12 +5335,14 @@ async function askAccess(id) {
   const paint = () => {
     $('shBody').innerHTML = sent
       ? '<p class="sh-empty">הבקשה נשלחה ✓<br>מי ששיתף יקבל הודעה. כשהוא יאשר אותך, המחברת תיפתח כאן לבד.</p>'
-      : '<div class="sh-empty ask-box"><p>המחברת הזו נפתחת רק למי שמי ששיתף מאשר. שלח בקשה – והוא יבחר אם תוכל <b>לערוך</b> או רק <b>לצפות</b>.</p><textarea id="askMsg" maxlength="200" rows="2" dir="auto" placeholder="הודעה אליו (לא חובה) – למשל: אני מהכיתה, רוצה לעבוד איתך על זה"></textarea><button type="button" class="btn btn-primary" id="askAcc">שליחת בקשה</button></div>';
+      : '<div class="sh-empty ask-box"><p><b>מה אתה רוצה לעשות במחברת?</b><br>בוחרים, שולחים בקשה – ומי ששיתף מאשר.</p><div class="ask-roles"><button type="button" class="ask-role on" data-m="edit"><svg aria-hidden="true"><use href="#i-pen"/></svg><b>לערוך ביחד</b><small>לכתוב ולשנות במחברת</small></button><button type="button" class="ask-role" data-m="view"><svg aria-hidden="true"><use href="#i-eye"/></svg><b>רק לצפות</b><small>לקרוא בלי לשנות</small></button></div><textarea id="askMsg" maxlength="200" rows="2" dir="auto" placeholder="הודעה אליו (לא חובה) – למשל: אני מהכיתה, רוצה לעבוד איתך על זה"></textarea><button type="button" class="btn btn-primary" id="askAcc">שליחת בקשה</button></div>';
     const b = $('askAcc'); if (!b) return;
+    let want = 'edit';
+    $('shBody').querySelectorAll('.ask-role').forEach(r => r.onclick = () => { want = r.dataset.m; $('shBody').querySelectorAll('.ask-role').forEach(x => x.classList.toggle('on', x === r)); });
     b.onclick = async () => {
       b.disabled = true; b.textContent = 'שולח...';
       const msg = ($('askMsg')?.value || '').trim().slice(0, 200);
-      const base = { name: myName(), at: Date.now(), ...(msg ? { msg } : {}) };
+      const base = { name: myName(), at: Date.now(), want, ...(msg ? { msg } : {}) };
       try { await setDoc(rq, { ...base, ...myEmail() }).catch(() => setDoc(rq, base)); sent = true; paint(); }
       catch (e) { console.error(e); if (e && e.code === 'permission-denied') { toast('המחברת הזו כבר לא זמינה'); dropShared(id); closeShare(); return; } toast('לא הצלחתי לשלוח. בדוק שיש אינטרנט ונסה שוב'); b.disabled = false; b.textContent = 'לבקש גישה'; }
     };
@@ -11018,15 +11021,15 @@ function shareReqPaint() {
   if (!box) { box = document.createElement('div'); box.id = 'reqPop'; box.className = 'req-pop'; document.body.appendChild(box); }
   box.innerHTML = shareReqList.slice(0, 3).map(r => `<div class="rp-card" data-k="${esc(r.key)}">
     <span class="pp-av">${esc(String(r.name || '?').trim().charAt(0))}</span>
-    <div class="rp-t"><b dir="auto">${esc(String(r.name || 'חבר'))}</b> רוצה להיכנס למחברת <b dir="auto">${esc(String(r.title || 'מחברת'))}</b>${r.msg ? `<i class="rq-msg" dir="auto">${esc(String(r.msg))}</i>` : ''}
-    <div class="rp-btns">${r.viaView ? '' : '<button type="button" class="btn btn-primary" data-m="edit">עריכה</button>'}<button type="button" class="btn btn-ghost" data-m="view">רק צפייה</button><button type="button" class="btn btn-ghost danger-t" data-m="no">לא לאשר</button></div></div></div>`).join('')
+    <div class="rp-t"><b dir="auto">${esc(String(r.name || 'חבר'))}</b> רוצה ${r.want === 'view' || r.viaView ? 'לצפות במחברת' : 'לערוך איתך את המחברת'} <b dir="auto">${esc(String(r.title || 'מחברת'))}</b>${r.msg ? `<i class="rq-msg" dir="auto">${esc(String(r.msg))}</i>` : ''}
+    <div class="rp-btns"><button type="button" class="btn btn-primary" data-m="ok">לאשר</button><button type="button" class="btn btn-ghost danger-t" data-m="no">לא לאשר</button></div></div></div>`).join('')
     + (shareReqList.length > 3 ? `<div class="rp-more">ועוד ${shareReqList.length - 3} בקשות</div>` : '');
   box.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => {
     const r = shareReqList.find(x => x.key === b.closest('[data-k]').dataset.k); if (!r) return;
     b.closest('.rp-btns').querySelectorAll('button').forEach(x => x.disabled = true);
-    const q = { id: r.uid, sid: r.sid, name: r.name, email: r.email, viaView: r.viaView };
+    const q = { id: r.uid, sid: r.sid, name: r.name, email: r.email, viaView: r.viaView, want: r.want };
     track('share_req', { a: b.dataset.m });
-    if (b.dataset.m === 'no') await rejectReq(q); else await approveReq(null, q, b.dataset.m);
+    if (b.dataset.m === 'no') await rejectReq(q); else await approveReq(null, q, '');
     deleteDoc(doc(db, 'users', me.uid, 'shareReqs', r.key)).catch(() => {});
   });
 }

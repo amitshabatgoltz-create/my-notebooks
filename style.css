@@ -4294,3 +4294,11 @@ html[data-pbg] main>.view:not(#home) :is(.lib-head h2,.lib-head .sub,.crumb,.pre
 html[data-pbg] main>.view:not(#home)>.empty{color:var(--muted)!important;text-shadow:none!important}
 @media (max-width:700px){html[data-pbg] body:not([data-view="notebook"]) main>.view:not(#home):not(#chatView):not(#notebook){padding:14px 12px 22px;border-radius:20px;margin-inline:-4px}}
 html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!important}
+
+/* בקשה: החבר בוחר תפקיד (29.11.2026) */
+.ask-roles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ask-role{display:flex;flex-direction:column;align-items:center;gap:3px;padding:14px 8px;border-radius:14px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.ask-role svg{width:24px;height:24px;color:var(--muted)}
+.ask-role b{font-size:15px}.ask-role small{font-size:12.5px;color:var(--muted)}
+.ask-role.on{border-color:var(--accent);background:var(--accent-soft)}.ask-role.on svg{color:var(--accent)}
+.rq-want{flex:none;font-size:12.5px;font-weight:700;color:var(--accent);margin-inline-end:4px}

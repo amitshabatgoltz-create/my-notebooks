@@ -1195,9 +1195,9 @@ exports.shareReqNote = onDocumentWritten({ document: 'shares/{sid}/requests/{uid
   if (!after) { await ref.delete().catch(() => {}); return; }
   if (ev.data.before && ev.data.before.exists) return;   // רק בקשה חדשה
   const name = String(after.name || 'חבר').slice(0, 79), title = String(s.title || 'מחברת').slice(0, 80);
-  await ref.set({ sid, uid, name, ...(after.email ? { email: String(after.email) } : {}), ...(after.msg ? { msg: String(after.msg).slice(0, 200) } : {}), title, nb: s.nb || '', viaView: !!s.src, at: Date.now() });
+  await ref.set({ sid, uid, name, ...(after.email ? { email: String(after.email) } : {}), ...(after.msg ? { msg: String(after.msg).slice(0, 200) } : {}), want: after.want === 'view' ? 'view' : 'edit', title, nb: s.nb || '', viaView: !!s.src, at: Date.now() });
   try {
     const subs = (await db.collection(`users/${owner}/push`).get()).docs;
-    if (subs.length) await pushSendAll(pushLib(), subs, { title: `${name} רוצה להיכנס למחברת`, body: `"${shortT(title)}"${after.msg ? ' – ' + shortT(after.msg) : ''}\nלחצו כדי לבחור: עריכה או צפייה`, tag: `req-${sid}-${uid}` });
+    if (subs.length) await pushSendAll(pushLib(), subs, { title: `${name} רוצה ${after.want === 'view' ? 'לצפות במחברת' : 'לערוך איתך מחברת'}`, body: `"${shortT(title)}"${after.msg ? ' – ' + shortT(after.msg) : ''}\nלחצו כדי לאשר או לא`, tag: `req-${sid}-${uid}` });
   } catch (e) { console.warn('shareReq push', String(e && e.message).slice(0, 100)); }
 });
