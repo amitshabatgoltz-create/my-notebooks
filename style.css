@@ -4314,3 +4314,10 @@ html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!import
 .adm-sch-nolist>div{display:flex;flex-direction:column;padding:8px 10px;border-radius:10px;border:1px solid var(--line)}
 
 .adm-ask{font-size:12px;color:var(--muted)}.adm-ask.p{color:#2563EB}.adm-ask.x{color:#C2410C}
+
+/* כפתור "אנשים" במחברת משותפת – תמיד עם מילה, ובולט כשיש בקשה (29.11.2026) */
+#notebook .ed-top .nb-people span{display:inline}
+#notebook .ed-top .nb-people.has-req{background:var(--accent);color:#fff;animation:reqPulse 1.6s ease-in-out infinite}
+#notebook .ed-top .nb-people.has-req .np-n{display:none}
+@keyframes reqPulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 45%,transparent)}50%{box-shadow:0 0 0 7px transparent}}
+@media (prefers-reduced-motion:reduce){#notebook .ed-top .nb-people.has-req{animation:none}}

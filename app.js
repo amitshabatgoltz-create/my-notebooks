@@ -5041,7 +5041,7 @@ async function shareDialog() {
             nn.shareMode = mode;
             if (mode === 'edit') startLive(ref.id, clean($('editor').innerHTML));
             await updateDoc(nbDoc(nn.id), { shareId: ref.id, shareMode: mode, shareLocked: true });
-            nn.shareId = ref.id; nn.shareLocked = true;
+            nn.shareId = ref.id; nn.shareLocked = true; ownerPeopleWatch(nn);
             if (mode !== 'view' && both.querySelector('input').checked) await makeViewLink(nn).catch(e => { console.error(e); toast('הקישור לצפייה לא נוצר. אפשר ליצור אותו כאן למטה'); });
             paint();
           } catch (e) { console.error(e); go.disabled = false; go.textContent = 'יצירת קישור'; toast(e && e.code === 'permission-denied' ? 'צריך לעדכן את כללי האבטחה ב-Firebase (ראה README)' : 'לא הצלחתי ליצור קישור'); }
@@ -5115,7 +5115,8 @@ async function shareDialog() {
         const close = document.createElement('button'); close.className = 'btn btn-ghost'; close.textContent = 'סגירה'; close.onclick = closeDialog;
         row.append(stop, close); d.appendChild(row);
         // (29.11.2026, עמית) קישור הצפייה למטה ומקופל – כדי שלא ישלחו אותו בטעות במקום קישור העריכה
-        if (vwBox) { const det = document.createElement('details'); det.className = 'share-more'; det.innerHTML = '<summary>קישור נוסף – לצפייה בלבד</summary>'; det.appendChild(vwBox); d.appendChild(det); }
+        // (29.11.2026, עמית) אין יותר קישור נוסף לצפייה – מי שנכנס בוחר בעצמו לערוך או לצפות, ואתה מאשר
+        if (vwBox && !cur.shareLocked) { const det = document.createElement('details'); det.className = 'share-more'; det.innerHTML = '<summary>קישור נוסף – לצפייה בלבד</summary>'; det.appendChild(vwBox); d.appendChild(det); }
       }
     };
     paint();
@@ -5199,6 +5200,9 @@ function paintPeopleBtn() {
   b.classList.toggle('hidden', !on);
   const k = on ? ownerMem.list.filter(p => p.mode !== 'none' && ppOnline(p)).length + ownerMem.reqs.length : 0;
   const nEl = $('nbPeopleN'); nEl.textContent = k; nEl.classList.toggle('hidden', !k);
+  // (29.11.2026, עמית) כשיש בקשה – הכפתור אומר "בקשה" ובולט; אחרת "אנשים"
+  const rq = on ? ownerMem.reqs.length : 0; b.classList.toggle('has-req', !!rq);
+  b.querySelector('span').textContent = rq ? (rq === 1 ? 'בקשה חדשה' : `${rq} בקשות`) : 'אנשים';
   b.title = on ? `מי במחברת (${ownerMem.list.length})${k ? ` · ${k} מחוברים עכשיו` : ''}` : '';
   paintMemStrip(on);
 }
