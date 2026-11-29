@@ -221,7 +221,7 @@ onAuthStateChanged(auth, user => {
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
     $('password').value = '';
     const seenReady = seenPull(); seenReady.finally(() => setTimeout(welcomeMaybe, 1200));
-    showTab('home'); if (shareAsk) { const id = shareAsk; setTimeout(() => { if (shareAsk === id) toastAction('לחזור למחברת המשותפת שהייתה פתוחה?', 'פתיחה', () => openShare(id)); }, 1200); } subscribe(); subscribeEvents(); subscribeShared(); subscribeActivity(); subscribeTimetable(); subscribeActs(); subscribeGrades(); subscribeAiMem(); walletWatch(); shareReqWatch(); schoolLoad(); schoolEnter(); setTimeout(resumeFocus, 300); refJoin().finally(() => { setTimeout(() => { statsPing(); statsEnter(); }, 4000); Promise.all([refLoad(), seenReady, streakLoad()]).then(() => { if (!refPushMaybe() && !refGuideMaybe()) invitePopMaybe(); }); }); refreshUnlimited().then(() => { paintAdmin(); try { refApply(); } catch {} }).catch(() => {});
+    showTab('home'); if (shareAsk) { const id = shareAsk; setTimeout(() => { if (shareAsk === id) toastAction('לחזור למחברת המשותפת שהייתה פתוחה?', 'פתיחה', () => openShare(id)); }, 1200); } subscribe(); subscribeEvents(); subscribeShared(); subscribeActivity(); subscribeTimetable(); subscribeActs(); subscribeGrades(); subscribeAiMem(); walletWatch(); shareReqWatch(); schoolLoad(); schoolEnter(); setTimeout(resumeFocus, 300); refJoin().finally(() => { setTimeout(() => { statsPing().finally(srcSave); statsEnter(); }, 4000); Promise.all([refLoad(), seenReady, streakLoad()]).then(() => { if (!refPushMaybe() && !refGuideMaybe()) invitePopMaybe(); }); }); refreshUnlimited().then(() => { paintAdmin(); try { refApply(); } catch {} }).catch(() => {});
   } else {
     try { if (sessionStorage.getItem('pendingShare')) setTimeout(() => toastAction('שיתפו איתך מחברת 📒 צריך להתחבר כדי לפתוח אותה. אחרי ההתחברות היא תיפתח לבד', 'הבנתי', () => {}, 9000), 400); } catch {}
     if (unsubAiMem) { unsubAiMem(); unsubAiMem = null; } aiMem = []; refList = []; refLoaded = false; dStreak = null; if (walletOff) { walletOff(); walletOff = null; } wallet = null; $('chalkBtn')?.classList.add('hidden'); $('ccStreak')?.classList.add('hidden'); ['skin-gold', 'skin-chalk', 'skin-sunset', 'skin-ocean'].forEach(c => document.documentElement.classList.remove(c)); $('homeStreak')?.classList.add('hidden'); if (frWatchOff) { frWatchOff(); frWatchOff = null; } frGiftSeen = null; frFlagsOk = false; document.querySelectorAll('.fr-glow').forEach(e => e.classList.remove('fr-glow')); Object.assign(DAILY, DAILY_BASE); $('userBtn').classList.remove('amb', 'framed'); document.getElementById('accentStyle')?.remove(); delete document.documentElement.dataset.pbg; delete document.documentElement.dataset.htheme;
@@ -10430,6 +10430,17 @@ function admSchools(list) {
   return `<div class="card adm-sch"><h3>בתי ספר וכיתות</h3><p class="muted-s">${has.length} מתוך ${list.length} משתמשים מילאו (הכרטיס מופיע להם מהכניסה ה-3).</p>
     ${rows.length ? `<div class="adm-sch-list">${rows.map(s => `<div class="adm-sch-row"><div><b dir="auto">${esc(s.n)}</b>${s.t ? ` <small class="muted-s">${esc(s.t)}</small>` : ''}</div><span class="adm-sch-n">${s.users}</span><div class="adm-sch-cls">${Object.entries(s.cls).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span class="chip-btn">${esc(c)}: ${n === 1 ? 'ילד אחד' : n + ' ילדים'}</span>`).join('')}</div></div>`).join('')}</div>` : '<p class="noev">עוד אף אחד לא מילא.</p>'}</div>`;
 }
+// מאיפה הגיעו (29.11.2026): מטיקטוק (stats.src = 'tt', מהקישור בביו), דרך חבר (ref), ושאר
+const SRC_NAMES = { tt: 'טיקטוק', ig: 'אינסטגרם', yt: 'יוטיוב', wa: 'וואטסאפ' };
+function admSources(list) {
+  const now = Date.now(), wk = 7 * 864e5;
+  const g = {}; list.forEach(u => { const k = u.src ? 's:' + u.src : u.ref ? 'ref' : 'other'; const x = g[k] || (g[k] = { n: 0, wk: 0, act: 0, nb: 0 }); x.n++; if (u.first && now - u.first < wk) x.wk++; if (u.last && now - u.last < wk) x.act++; if (u.nb) x.nb++; });
+  const name = k => k === 'ref' ? 'דרך קישור של חבר' : k === 'other' ? 'אחר (בלי קישור מיוחד)' : 'מ' + (SRC_NAMES[k.slice(2)] || k.slice(2));
+  const keys = Object.keys(g).sort((a, b) => (a === 'other') - (b === 'other') || g[b].n - g[a].n);
+  if (!g['s:tt']) keys.unshift('s:tt');
+  return `<div class="card adm-sch adm-src"><h3>מאיפה הגיעו</h3><p class="muted-s">נספר רק מי שנרשם דרך הקישור המיוחד (למשל בביו של טיקטוק: ?src=tt), מ-29.11.2026.</p>
+    <div class="adm-sch-list">${keys.map(k => { const x = g[k] || { n: 0, wk: 0, act: 0, nb: 0 }; return `<div class="adm-sch-row"><div><b>${esc(name(k))}</b> <small class="muted-s">${x.wk} השבוע · ${x.act} פעילים השבוע · ${x.nb} יצרו מחברת</small></div><span class="adm-sch-n">${x.n}</span></div>`; }).join('')}</div></div>`;
+}
 /* ---- ניהול האתר: לשוניות – תמונת מצב (דשבורד), ניתוח, היום, משתמשים, עוד (27.11.2026) ---- */
 // הנתונים לפי יום (days) נשמרים 21 יום ונספרים מ-12.11.2026, אז כל ההשוואות הן בתוך החלון הזה
 const ADM_DATA0 = '2026-11-12';
@@ -10672,7 +10683,7 @@ async function renderAdmin() {
     <div class="card"><h3>שימוש ב-AI (מאז שהתחלנו לספור)</h3>${Object.keys(aiTot).length ? `<div class="adm-ai">${Object.entries(aiTot).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div><b>${v}</b><span>${esc(USE_NAME[k] || k)}</span></div>`).join('')}</div>` : '<p class="noev">עוד אין שימוש.</p>'}
       <p class="muted-s">כמה בקשות נשלחו ל-Gemini בכל יום: <a href="https://console.firebase.google.com/project/my-notebooks-32ffd/overview" target="_blank" rel="noopener">Firebase</a> → AI Logic בתפריט. כמה נכנסים לאתר ומאיזה מכשיר: <a href="https://console.firebase.google.com/project/my-notebooks-32ffd/analytics" target="_blank" rel="noopener">Firebase → Analytics</a> (מתחיל להתמלא תוך יום).</p></div></div></div>
     <div class="adm-pane hidden" data-p="today">${admSiteAi(site)}${admToday(list, tk, dMin, dAi, fmtMin, toolName)}</div>
-    <div class="adm-pane hidden" data-p="more">${admShop(shopSt)}${admMarketers(list, brought, promoIds)}${admSchools(list)}</div>
+    <div class="adm-pane hidden" data-p="more">${admSources(list)}${admShop(shopSt)}${admMarketers(list, brought, promoIds)}${admSchools(list)}</div>
     <div class="adm-pane hidden" data-p="users"><div class="adm-ubar"><input type="search" id="admUq" placeholder="חיפוש לפי שם, אימייל או בית ספר" dir="auto"><div class="adm-seg adm-uf" role="group" aria-label="סינון">${[['all', 'הכל'], ['act', 'פעילים השבוע'], ['nw', 'חדשים השבוע'], ['risk', 'בסיכון']].map(([k, t]) => `<button type="button" data-uf="${k}" class="${k === admUf ? 'on' : ''}" aria-pressed="${k === admUf}">${t}</button>`).join('')}</div><span class="muted-s">מוצגים <b id="admUn">${list.length}</b></span></div>
     <div class="card"><h3>המשתמשים (${list.length})</h3><div class="adm-scroll"><table class="gr-table adm-table"><thead><tr><th>שם</th><th>אימייל</th><th>נרשם</th><th>נכנס לאחרונה</th><th>שעות כניסה היום</th><th>מחברות</th><th>זמן היום</th><th>זמן כולל</th><th>AI</th><th>לומיקס</th><th>הביא חברים</th><th>הגיע דרך</th><th>בית ספר</th><th>כיתה</th><th>מכשיר</th><th>קישור הזמנה</th></tr></thead><tbody>
       ${sorted.map(u => `<tr><td><button type="button" class="link adm-user" data-uid="${esc(u.id)}" title="מה הוא עשה בשבועות האחרונים">${esc(u.name || '–')}</button></td><td dir="ltr" class="adm-mail">${esc(u.email || '')}</td><td>${u.first ? esc(fmtDate(u.first)) : '–'}</td><td>${ago(u.last)}${u.last && now - u.last < day ? ` <small class="muted-s" dir="ltr">${hmIL(u.last)}</small>` : ''}</td><td dir="ltr" class="adm-tt">${hrsOf(u.days && u.days[tk]).join(' · ') || '–'}</td><td>${u.nb ?? '–'}</td><td>${fmtMin(dMin(u))}</td><td>${fmtMin(+u.mins || 0)}</td><td>${sumAi(u) || '–'}</td><td>${lx[u.id] ? `<b>${lx[u.id].bal || 0}</b> <small class="muted-s">(הרוויח ${lx[u.id].total || 0})</small>` : '–'}</td><td>${brought[u.id] ? `<b>${brought[u.id]}</b>` : '–'}</td><td>${u.ref ? `${esc((byId[u.ref] && byId[u.ref].name) || 'מישהו')} <button type="button" class="link adm-ref" data-uid="${esc(u.id)}">שינוי</button>` : `<button type="button" class="btn btn-ghost adm-ref" data-uid="${esc(u.id)}">שיוך</button>`}</td><td>${u.sch ? `${esc(u.sch.n || '')}${u.sch.t ? ` <small class="muted-s">${esc(u.sch.t)}</small>` : ''}` : '–'}</td><td>${esc(classLabel(u.sch)) || '–'}</td><td>${esc(u.device || '')}</td><td><button type="button" class="btn btn-ghost adm-inv" data-uid="${esc(u.id)}">העתקה</button></td></tr>`).join('')}
@@ -11407,6 +11418,9 @@ try {
   if (r && /^[A-Za-z0-9]{20,40}$/.test(r)) {
     try { localStorage.setItem('refBy', r); } catch {}
   }
+  // מאיפה הגיעו (29.11.2026, עמית): קישור מיוחד בביו של טיקטוק – ?src=tt. נשמר עד שנכתב ל-stats.src (srcSave)
+  const src = new URLSearchParams(location.search).get('src');
+  if (src && /^[a-z]{2,12}$/.test(src)) { try { if (!localStorage.getItem('srcFrom')) localStorage.setItem('srcFrom', src); } catch {} track('src_visit', { src }); }
   const cl = new URLSearchParams(location.search).get('cl');   // הזמנה לכיתה: סמל מוסד-שכבה-כיתה
   if (cl && /^\d{3,8}-\d{1,2}-\d{1,2}$/.test(cl)) { try { localStorage.setItem('clsInv', cl); } catch {} }
 } catch {}
@@ -11419,6 +11433,18 @@ function clsInvGet() { try { const v = localStorage.getItem('clsInv'); if (!v) r
   b.innerHTML = '<b>פתחו בדפדפן רגיל</b><span>כאן הכניסה עם Google לא עובדת. לוחצים על <b>⋯</b> למעלה ואז "פתיחה בדפדפן" (Chrome או Safari).</span>';
   st.before(b);
 } catch {} })();
+// נכתב רק למשתמש שנוצר ב-3 הימים האחרונים, ורק אחרי refJoin (הכללים של refs דורשים שעוד אין stats). אם נכשל – ננסה בכניסה הבאה
+async function srcSave() {
+  let s = null; try { s = localStorage.getItem('srcFrom'); } catch {}
+  if (!s || !me) return;
+  const born = Date.parse(me.metadata && me.metadata.creationTime || '') || 0;
+  if (isAdmin() || Date.now() - born > 3 * 864e5) { try { localStorage.removeItem('srcFrom'); } catch {} return; }
+  try {
+    await setDoc(statsDoc(me.uid), { src: s }, { merge: true });
+    try { localStorage.removeItem('srcFrom'); } catch {}
+    track('src_join', { src: s });
+  } catch (e) { console.warn('src', e && e.message); }
+}
 const refClearUrl = () => { try { if (new URLSearchParams(location.search).has('r')) { const u = new URL(location.href); u.searchParams.delete('r'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } } catch {} };
 async function refJoin() {
   refClearUrl();
