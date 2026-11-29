@@ -9743,6 +9743,93 @@ function chatWhy(e) {
   return `${why}${detail ? `\n\nפרטים לבדיקה: ${detail.slice(0, 200)}` : ''}${e && e.tried ? `\n${e.tried}` : ''}`;
 }
 
+/* ===== סקילים לעוזר (29.11.2026, רעיון של עמית) ===== */
+// סקיל = שיטת עבודה מוכנה לסוג משימה. העוזר בוחר לבד לפי ההודעה (re), או שהמשתמש בוחר מהחלון "סקילים" להודעה הבאה.
+// הסדר חשוב: הראשון שמתאים נבחר. אפשר לכבות סקיל (localStorage skillsOff:<uid>)
+const SKILLS = [
+  { id: 'greet', n: 'ברכה', ic: 'gift', d: 'ברכה ליום הולדת, למורה או לחבר – אישית ולא מתבנית',
+    re: /ברכה|ברכת|יום ?הולדת|יומולדת|מזל טוב|תודה למורה|מכתב תודה|לכבוד (ה)?חג/,
+    p: `- אם לא ידוע למי הברכה ומה הקשר (חבר, מורה, סבתא) – שאל שאלה אחת קצרה לפני שכותבים. אם כבר ידוע – כתוב מיד.
+- כתוב בשפה של ילד בגיל של המשתמש, חם וטבעי, בלי משפטים שחוקים ("שתזכה לכל מה שתרצה", "עד 120").
+- שלב פרט אישי אחד אם המשתמש סיפר משהו (תחביב, זיכרון משותף).
+- תן שתי גרסאות: קצרה (2–3 שורות, לוואטסאפ) וארוכה יותר (5–7 שורות, לכרטיס). בלי כותרות ארוכות.` },
+  { id: 'eng', n: 'אוצר מילים באנגלית', ic: 'book', d: 'מילים חדשות: פירוש, משפט לדוגמה, טריק לזכור ובוחן קטן',
+    re: /אנגלית|באנגלית|english|vocabulary|מילים חדשות|תרגם|תרגום|מה זה .{0,20}באנגלית/i,
+    p: `- לכל מילה: המילה, איך מבטאים (באותיות עבריות), הפירוש בעברית, משפט קצר ופשוט באנגלית עם תרגום, וטריק קטן לזכור.
+- כשיש יותר מ-4 מילים – סדר בטבלה: מילה | פירוש | משפט.
+- בסוף: בוחן קטן של 3 שאלות (תרגום מעברית לאנגלית, השלמת משפט, בחירה). אל תכתוב את התשובות – חכה שהמשתמש יענה ואז בדוק.
+- אם המשתמש כותב באנגלית עם טעות – תקן בעדינות והסבר את הכלל במשפט אחד.` },
+  { id: 'math', n: 'בעיה במתמטיקה', ic: 'sigma', d: 'קודם מה ניסית, ואז רמזים צעד אחרי צעד עד הפתרון',
+    re: /\d\s*[-+*/=×÷^:]\s*\d|משוואה|תרגיל|בעיה מילולית|שבר|שברים|אחוז|גאומטרי|זווית|שטח|היקף|נפח|פתור|תפתור|חשב|לחשב|מתמטיקה|חשבון/,
+    p: `- התחל בשורה אחת: מה שואלים ומה נתון.
+- אם המשתמש לא ביקש במפורש פתרון מלא – שאל קודם מה הוא ניסה או איפה נתקע, ותן רמז אחד בלבד. רמז נוסף רק אחרי שהוא ניסה.
+- אם ביקש פתרון: שלב אחרי שלב, כל שלב בשורה משלו עם הסבר קצר למה עושים אותו, בדוק את התוצאה (הצבה או הערכה), והתשובה הסופית ב-**מודגש**.
+- בסוף: תרגיל אחד דומה לנסות לבד (בלי התשובה), ושורה של הטעות הנפוצה בסוג הזה.` },
+  { id: 'essay', n: 'חיבור ועבודה', ic: 'doc', d: 'תכנון, פתיחה, פסקאות וסיכום – ובדיקה של מה שכתבת',
+    re: /חיבור|עבודה (על|בנושא)|עבודת|מטלת כתיבה|לכתוב (חיבור|מאמר|נאום|מכתב|סיפור)|פסקה|נאום|כתיבה טיעונית|מאמר/,
+    p: `- אם חסר הנושא, האורך או למי זה – שאל בשאלה אחת קצרה.
+- קודם תוכנית קצרה: פתיחה (משפט שמושך), 2–3 פסקאות גוף (כל אחת רעיון אחד), סיכום.
+- עבדו חלק אחרי חלק: הצע את הפתיחה, ושאל אם להמשיך או שהוא רוצה לכתוב בעצמו.
+- כשהמשתמש שולח טקסט שכתב – משוב לפי הסדר: מבנה, מילות קישור, ניסוח, שגיאות כתיב. ציין 2 דברים טובים ו-2–3 לתיקון, עם דוגמה לתיקון.
+- כתיבה בשפה של ילד בגיל של המשתמש, טבעית ולא מליצית. בלי "לסיכום ניתן לומר".` },
+  { id: 'open', n: 'שאלה פתוחה', ic: 'pen', d: 'בונים תשובה מלאה: טענה, נימוק ודוגמה מהחומר',
+    re: /שאלה פתוחה|לנמק|נמק|הסבר מדוע|הסבירו|מדוע לדעתך|מה דעתך|תשובה מלאה|לענות על השאלה|ענה על השאלה|בשאלה \d/,
+    p: `- תשובה טובה לשאלה פתוחה = טענה (תשובה ישירה במשפט אחד) + נימוק (למה) + דוגמה או ציטוט מהחומר/מהמחברת.
+- אם יש חומר במחברת או בקובץ – קח את הדוגמה משם, וציין מאיפה.
+- כתוב את התשובה ברמה של ילד בגיל של המשתמש, 3–6 משפטים, בלשון טבעית – כמו שתלמיד טוב היה כותב, לא כמו ספר.
+- אחרי התשובה: שורה אחת "איך להפוך את זה לשלך" – מה לשנות או להוסיף במילים שלו.` },
+  { id: 'test', n: 'הכנה למבחן', ic: 'target', d: 'שאלות שליפה מהמחברת שלך, מהקל לקשה, עם משוב',
+    re: /מבחן|בוחן|להתכונן|חזרה למבחן|לחזור על החומר|לשנן|לזכור את החומר/,
+    p: `- מצא את החומר במחברות של המשתמש. אם אין – בקש ממנו לפתוח את המחברת או לשלוח צילום.
+- כתוב רשימה קצרה של הנושאים שיכולים להופיע.
+- אם המשתמש מבקש לתרגל או לא אמר מה הוא רוצה – בחינה בשיחה: שאלה אחת בכל פעם, מהקל לקשה. אחרי כל תשובה: נכון/לא נכון, הסבר קצר, והשאלה הבאה.
+- בסוף (או כשהוא עוצר): על מה הוא שולט ועל מה כדאי לחזור, ותוכנית קצרה עד המבחן.` },
+];
+const skillsOff = () => { try { return new Set(JSON.parse(localStorage.getItem('skillsOff:' + (me ? me.uid : '')) || '[]')); } catch { return new Set(); } };
+const skillsOffSet = s => { try { localStorage.setItem('skillsOff:' + me.uid, JSON.stringify([...s])); } catch {} };
+let chatSkillForce = null;
+function chatSkillPick(msg) {
+  if (chatSkillForce) { const s = SKILLS.find(x => x.id === chatSkillForce); chatSkillForce = null; chatSkillPaint(); if (s) return { ...s, forced: true }; }
+  if (!msg) return null;
+  const off = skillsOff();
+  return SKILLS.find(s => !off.has(s.id) && s.re.test(msg)) || null;
+}
+const skillBlock = s => `=== סקיל פעיל: ${s.n} ===\nבהודעה הזאת עבוד לפי השיטה הזאת (היא חשובה יותר מההוראות הכלליות על אורך ומבנה, אבל לא משנה את כללי ה-JSON):\n${s.p}`;
+function skillTag(b, s) {
+  const t = document.createElement('div'); t.className = 'sk-tag';
+  t.innerHTML = `<svg aria-hidden="true"><use href="#i-${s.ic}"/></svg>סקיל: ${esc(s.n)}`;
+  t.title = s.d; b.before(t);
+}
+function chatSkillPaint() {
+  const c = $('chatSkills'); if (!c) return;
+  const s = chatSkillForce && SKILLS.find(x => x.id === chatSkillForce);
+  c.classList.toggle('on', !!s); c.setAttribute('aria-pressed', !!s);
+  c.innerHTML = `<svg aria-hidden="true"><use href="#i-${s ? s.ic : 'compass'}"/></svg>${s ? `סקיל: ${esc(s.n)} ✕` : 'סקילים'}`;
+}
+function skillsDialog() {
+  track('skills_open', {});
+  dialog(d => {
+    d.classList.add('sk-dlg');
+    const paint = () => {
+      const off = skillsOff();
+      d.innerHTML = `<h3>סקילים של העוזר</h3><p>כל סקיל הוא שיטת עבודה לסוג מסוים של משימה. העוזר מזהה לבד מתי להפעיל אותו, ואפשר גם לבחור סקיל להודעה הבאה.</p>
+      <div class="sk-list">${SKILLS.map(s => `<div class="sk-row${off.has(s.id) ? ' off' : ''}" data-id="${s.id}">
+        <span class="sk-ic"><svg aria-hidden="true"><use href="#i-${s.ic}"/></svg></span>
+        <span class="sk-t"><b>${esc(s.n)}</b><small>${esc(s.d)}</small></span>
+        <button type="button" class="btn btn-ghost sk-use">להשתמש עכשיו</button>
+        <button type="button" class="sk-sw${off.has(s.id) ? '' : ' on'}" role="switch" aria-checked="${!off.has(s.id)}" title="${off.has(s.id) ? 'כבוי – העוזר לא יפעיל לבד' : 'פועל – העוזר מפעיל לבד כשמתאים'}"><i></i></button>
+      </div>`).join('')}</div>
+      <div class="row"><button type="button" class="btn btn-primary" data-x>סגירה</button></div>`;
+      d.querySelector('[data-x]').onclick = closeDialog;
+      d.querySelectorAll('.sk-row').forEach(r => {
+        const id = r.dataset.id;
+        r.querySelector('.sk-sw').onclick = () => { const o = skillsOff(); o.has(id) ? o.delete(id) : o.add(id); skillsOffSet(o); track('skill_toggle', { id, on: !o.has(id) }); paint(); };
+        r.querySelector('.sk-use').onclick = () => { chatSkillForce = id; chatSkillPaint(); closeDialog(); $('chatInput')?.focus(); toast(`הסקיל "${SKILLS.find(x => x.id === id).n}" יפעל בהודעה הבאה`); };
+      });
+    };
+    paint();
+  });
+}
 async function chatSend() {
   const input = $('chatInput'), msg = input.value.trim(), files = chatPending.slice();
   if ((!msg && !files.length) || chatBusy || !me) return;
@@ -9773,6 +9860,8 @@ async function chatSend() {
     chatLinks = CHAT_URL.test(msg); chatLocked = chatLinks && CHAT_LOCKED.test(msg); if (chatLocked) { chatLinks = false; track('chat_locked_link', {}); }   // ספר דיגיטלי/אתר בית ספר: אי אפשר להיכנס, אז לא מנסים
     chatAutoWeb = AI_VIA_SERVER && !long && CHAT_SEARCH.test(msg);
     const short = !long && chatIsShort(msg, files);
+    const skill = long ? null : chatSkillPick(msg);
+    if (skill) { skillTag(b, skill); track('skill_use', { id: skill.id, auto: !skill.forced }); }
     const deep = !!files.length || CHAT_DEEP.test(msg) || CHAT_HARD.test(msg) || /\d\s*[-+*/=×÷^]|[-+*/=×÷^]\s*\d/.test(msg) || chatMem.some(m => typeof m.part !== 'string');
     // צילום של מערכת שעות + "תכניס למערכת" – פותחים את מערכת השעות וממלאים אותה מהתמונה (עם בדיקה לפני שמירה)
     const ttFile = files.map(f => f.file).find(f => f && (/^image\//.test(f.type) || /pdf$/i.test(f.type || f.name)));
@@ -9817,6 +9906,7 @@ async function chatSend() {
     let past = pastAll; if (past.length > 7000) { past = '(...תחילת השיחה קוצרה)\n' + past.slice(-7000).replace(/^[^\n]*\n/, ''); }
     const parts = [
       chatPrompt(kitLeft <= 0, long ? '' : msg),
+      ...(skill ? [skillBlock(skill)] : []),
       ...chatMem.flatMap(m => [`קובץ שהמשתמש העלה בשיחה: "${m.name}"`, m.part]),
       `${past ? `השיחה עד עכשיו:\n${past}\n\n` : ''}ההודעה החדשה של המשתמש:\n${long ? 'הדבקתי את החומר שמופיע למעלה. אם כתובה בו בקשה, בצע אותה. אחרת, אמור במשפט קצר על מה החומר ושאל מה לעשות איתו.' : (msg || 'עזור לי עם מה שהעליתי.') + drawHint + (chatLinks ? CHAT_LINK_HINT : chatLocked ? CHAT_LOCKED_HINT : '') + (chatWeb || chatAutoWeb ? '\n\n(בהודעה הזאת יש לך חיפוש בגוגל: חפש וענה לפי מה שמצאת, עם המידע העדכני. אל תגיד שאין לך גישה לאינטרנט. אם לא מצאת – אמור שלא מצאת.)' : '\n\n(בהודעה הזאת אין חיפוש באינטרנט. אם צריך מידע עדכני או מהאינטרנט, אל תגיד שאתה לא יכול: ענה מה שאתה יודע, ואמור שאפשר ללחוץ על הזכוכית המגדלת ליד תיבת הכתיבה כדי שתחפש בגוגל.)')}`,
     ];
@@ -10134,6 +10224,7 @@ function chatTeachPaint() {
   $('chatPanel').classList.toggle('teach', chatTeach);
   $('chatInput').placeholder = chatTeach ? 'מצב מורה: כתוב את השאלה, ואוביל אותך לתשובה…' : 'כתוב לי כאן…';
 }
+$('chatSkills').onclick = () => { if (chatSkillForce) { chatSkillForce = null; chatSkillPaint(); return; } skillsDialog(); };
 $('chatTeach').onclick = () => { chatTeach = !chatTeach; try { localStorage.setItem('chatTeach', chatTeach ? '1' : '0'); } catch {} chatTeachPaint(); toast(chatTeach ? 'מצב מורה פועל: אוביל אותך לתשובה בעצמך, עם שאלות ורמזים' : 'מצב מורה כבוי: אענה ישר'); };
 chatTeachPaint();
 /* ---- לדבר עם העוזר: מיקרופון במקום להקליד (Web Speech) ---- */
