@@ -518,6 +518,9 @@ exports.shop = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async req 
 // מחברת חדשה = גירים (עד 2 ביום). מצגות לא נספרות
 // (25.11.2026) רק כשבאמת כתבו בה: הפעם הראשונה שיש בה לפחות 30 אותיות (מחברת ריקה שנפתחה ונסגרה לא נחשבת)
 const nbChars = d => String((d && d.html) || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|\s+/g, '').length;
+// (30.11.2026, עמית) נגד ספאם: סופרים מילים שונות ואמיתיות (2+ אותיות, לא "אאאאא" או "asdasd"), לא סתם אותיות
+const nbWords = d => { const t = String((d && d.html) || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').toLowerCase(); const set = new Set();
+  for (const w of t.match(/[\u05d0-\u05eaa-z]{2,}/g) || []) { if (/(.)\1{2,}/.test(w) || /^(.{1,3})\1+$/.test(w)) continue; set.add(w); } return set.size; };
 exports.chalkNb2 = onDocumentWritten({ document: 'users/{uid}/notebooks/{id}', region: 'europe-west1', retry: false }, async ev => {
   const b = ev.data && ev.data.before && ev.data.before.exists ? ev.data.before.data() : null, a = ev.data && ev.data.after && ev.data.after.exists ? ev.data.after.data() : null;
   // (27.11.2026, עמית) כתיבה בכל מחברת – לא רק חדשה: מחברת שהוסיפו לה היום 30 אותיות לפחות = לומיקס, כל מחברת פעם ביום, עד EARN.nb.cap ביום.
@@ -530,11 +533,11 @@ exports.chalkNb2 = onDocumentWritten({ document: 'users/{uid}/notebooks/{id}', r
     await db.runTransaction(async tx => {
       const sn = await tx.get(ref); const w = sn.exists ? sn.data() : {};
       if (w.day === day && ((w.dayEarn || {}).nb || 0) >= EARN.nb.cap) return;   // כבר קיבל היום את המקסימום
-      const nw = w.nbw && w.nbw.day === day ? { day, base: { ...(w.nbw.base || {}) }, paid: [...(w.nbw.paid || [])] } : { day, base: {}, paid: [] };
+      const nw = w.nbw && w.nbw.day === day ? { day, base: { ...(w.nbw.base || {}) }, bw: { ...(w.nbw.bw || {}) }, paid: [...(w.nbw.paid || [])] } : { day, base: {}, bw: {}, paid: [] };
       if (nw.paid.includes(id)) return;
       const first = !(id in nw.base);
-      if (first) nw.base[id] = was;
-      if (now - nw.base[id] >= 30) { const r = earnIn(tx, w, 'nb'); nw.paid.push(id); tx.set(ref, { ...r.w, nbw: nw }); }
+      if (first) { nw.base[id] = was; nw.bw = { ...(nw.bw || {}), [id]: b ? nbWords(b) : 0 }; }
+      if (now - nw.base[id] >= 30 && nbWords(a) - ((nw.bw || {})[id] || 0) >= 6) { const r = earnIn(tx, w, 'nb'); nw.paid.push(id); tx.set(ref, { ...r.w, nbw: nw }); }
       else if (first) tx.set(ref, { nbw: nw }, { merge: true });
     });
   } catch (e) { console.warn('chalkNb2', String(e && e.message).slice(0, 80)); }
