@@ -940,6 +940,7 @@ tb.addEventListener('click', e => {
   else if (c === 'ol') document.execCommand('insertOrderedList');
   else if (c === 'mark') {
     const sel = window.getSelection(); if (!sel.rangeCount || sel.isCollapsed) { toast('קודם מסמנים את המילים שרוצים להדגיש'); return; }
+    hlPick(tb.querySelector('[data-cmd="mark"]')); return;
     const anc = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     const m = anc && anc.closest('mark');
     if (m) m.replaceWith(...m.childNodes);
@@ -1144,6 +1145,15 @@ const C_NAMES = { ink: 'רגיל', red: 'אדום', orange: 'כתום', green: '
 const H_NAMES = { yellow: 'צהוב', green: 'ירוק', blue: 'כחול', pink: 'ורוד', orange: 'כתום', none: 'בלי מרקר' };
 const S_NAMES = { s: 'קטן', m: 'רגיל', l: 'גדול', xl: 'ענק' };
 $('styleBtn').addEventListener('click', () => openStylePop($('styleBtn')));
+// (30.11.2026, עמית) מרקר בכל הצבעים הרגילים – לוח קטן מהסרגל ומהסרגל הצף
+const HL_PICK = [['yellow', 'צהוב'], ['green', 'ירוק'], ['blue', 'כחול'], ['pink', 'ורוד'], ['orange', 'כתום'], ['#ff6b6b', 'אדום'], ['#b197fc', 'סגול'], ['none', 'בלי מרקר']];
+function hlPick(at) {
+  if (edPopEl && edPopEl.classList.contains('hl-pop')) { closeEdPop(); return; }
+  edPop(at, p => {
+    p.innerHTML = `<div class="ep-h">מרקר</div><div class="ep-sw">${HL_PICK.map(([c, n]) => `<button type="button" data-hl="${c}" title="${n}" aria-label="${n}"><i class="hl" data-c="${c[0] === '#' ? '' : c}"${c[0] === '#' ? ` style="background:${c}80"` : ''}></i></button>`).join('')}</div>`;
+    p.onclick = ev => { const b = ev.target.closest('[data-hl]'); if (!b) return; closeEdPop(); applyHl(b.dataset.hl); selBubHide(); track('hl_pick', { c: b.dataset.hl }); };
+  }, 'hl-pop');
+}
 function openStylePop(at) {
   if (edPopEl && edPopEl.classList.contains('st-pop')) { closeEdPop(); return; }
   edPop(at, p => {
@@ -1637,7 +1647,7 @@ document.addEventListener('keydown', e => {
 const TIPS = {
   h1: ['כותרת', 'כותרת גדולה לנושא', 'Ctrl+Alt+1'], h2: ['כותרת משנה', 'מחלקת את הנושא לחלקים', 'Ctrl+Alt+2'], h3: ['כותרת קטנה', 'כותרת קטנה בצבע', 'Ctrl+Alt+3'], p: ['טקסט רגיל', 'מחזיר שורה לטקסט רגיל', 'Ctrl+Alt+0'],
   bold: ['מודגש', 'מסמנים מילים והן נהיות עבות', 'Ctrl+B'], italic: ['נטוי', 'אותיות משופעות', 'Ctrl+I'], underline: ['קו תחתון', 'קו מתחת למילים', 'Ctrl+U'],
-  strikeThrough: ['קו חוצה', 'קו על המילים, כמו משהו שנמחק', 'Ctrl+Shift+X'], mark: ['מרקר צהוב', 'מדגיש מילים חשובות'],
+  strikeThrough: ['קו חוצה', 'קו על המילים, כמו משהו שנמחק', 'Ctrl+Shift+X'], mark: ['מרקר', 'מדגיש מילים חשובות – בוחרים צבע'],
   styleBtn: ['צבע וגודל', 'צבע לאותיות, מרקר בעוד צבעים, ואותיות קטנות או גדולות'],
   'al-right': ['יישור לימין'], 'al-center': ['יישור למרכז'], 'al-left': ['יישור לשמאל'], dirBtn: ['כיוון כתיבה', 'משמאל לימין – לאנגלית ולנוסחאות'],
   ul: ['רשימה עם נקודות', 'או מקלידים - ורווח', 'Ctrl+Shift+8'], ol: ['רשימה ממוספרת', 'או מקלידים 1. ורווח', 'Ctrl+Shift+7'],
@@ -1740,7 +1750,7 @@ selBub.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const k = b.dataset.b;
   restoreSelection();
   if (['bold', 'italic', 'underline', 'strikeThrough'].includes(k)) { document.execCommand(k); markDirty(); }
-  else if (k === 'mark') tb.querySelector('[data-cmd="mark"]').click();
+  else if (k === 'mark') { hlPick(b); return; }
   else if (k === 'h') { setBlock('h2'); markDirty(); }
   else if (k === 'style') { openStylePop(b); return; }
   else if (k === 'link') { selBubHide(); linkDialog(); return; }
