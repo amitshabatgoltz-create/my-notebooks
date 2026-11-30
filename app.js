@@ -783,6 +783,20 @@ async function flushLive(id, L) {
   else if (openId === id) setSave('נשמר בענן', 'ok');
 }
 $('editor').addEventListener('input', markDirty);
+// (30.11.2026, עמית) מרקר: כשממשיכים לכתוב מיד אחרי טקסט שסימנו במרקר – הכתיבה החדשה בלי מרקר (רק מה שסומן צבוע)
+$('editor').addEventListener('beforeinput', e => {
+  if (e.inputType !== 'insertText' || !e.data || e.isComposing) return;
+  const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return;
+  const n = s.anchorNode, m = (n && (n.nodeType === 1 ? n : n.parentElement))?.closest('mark');
+  if (!m || !$('editor').contains(m)) return;
+  const r = document.createRange(); r.setStart(s.anchorNode, s.anchorOffset); r.setEndAfter(m);
+  if (r.toString().replace(/​/g, '')) return;                       // לא בסוף המרקר – כותבים בתוכו כרגיל
+  e.preventDefault();
+  let t = m.nextSibling;
+  if (t && t.nodeType === 3) t.insertData(0, e.data); else { t = document.createTextNode(e.data); m.after(t); }
+  const c = document.createRange(); c.setStart(t, e.data.length); c.collapse(true); s.removeAllRanges(); s.addRange(c);
+  $('editor').dispatchEvent(new Event('input', { bubbles: true }));
+});
 $('title').addEventListener('input', () => { markDirty(); const n = notebooks.find(x => x.id === openId); const el = document.querySelector('.side-nb.on span'); if (el) el.textContent = $('title').value; $('crumb').textContent = 'מחברות › ' + $('title').value; });
 window.addEventListener('beforeunload', e => { if (dirty) { flush(); e.preventDefault(); e.returnValue = ''; } });
 
