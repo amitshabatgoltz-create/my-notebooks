@@ -10866,6 +10866,10 @@ const newsWhen = e => { const d = daysUntil(e.date); return d === 1 ? 'מחר' :
 let newsAi = null;   // כמה פעמים השתמש בכל כלי AI (stats/{uid}.ai) – נקרא פעם אחת
 const newsUsed = k => !!(newsAi && newsAi[k]);
 const NEWS = [
+  { id: 'push', ic: 'bell', t: 'חדש: תזכורת לפני מבחנים',
+    x: 'יומיים לפני ויום לפני מבחן – התראה קטנה, גם כשהאתר סגור. וגם על שיעורי בית למחר.',
+    go: 'להפעיל תזכורות', ok: () => PUSH_OK && Notification.permission === 'default' && Date.now() - ((schLs('pushPop') || {}).t || 0) > 3 * 864e5,
+    used: () => pushOn(), run: () => pushEnable('news') },
   { id: 'pr', ic: 'doc', t: () => `לפני המבחן ${newsWhen(newsTest(1, 7))}: דף תרגול`,
     x: () => `יש לך ${plainTitle(newsTest(1, 7).title)}. מצלמים דף עבודה של המורה – ומקבלים דף חדש כמוהו, עם שאלות אחרות, כדי להתאמן.`,
     go: 'להכין דף תרגול', ok: () => !!newsTest(1, 7), used: () => newsUsed('pr'), run: () => prDialog() },
@@ -10881,10 +10885,6 @@ const NEWS = [
   { id: 'screen', ic: 'home', t: 'חדש: המסך שלך, איך שבא לך',
     x: 'מזיזים ומסתירים כרטיסים, מוסיפים פתק אישי, משפט יומי או מטרה שבועית, ובוחרים רקע – חלל, יער, או תמונה שלך.',
     go: 'לסדר את המסך', ok: () => true, used: () => Object.keys(hcGet()).length > 0, run: () => hcOpen() },
-  { id: 'push', ic: 'bell', t: 'חדש: תזכורת לפני מבחנים',
-    x: 'יומיים לפני ויום לפני מבחן – התראה קטנה, גם כשהאתר סגור. וגם על שיעורי בית למחר.',
-    go: 'להפעיל תזכורות', ok: () => PUSH_OK && Notification.permission === 'default' && Date.now() - ((schLs('pushPop') || {}).t || 0) > 3 * 864e5,
-    used: () => pushOn(), run: () => pushEnable('news') },
   { id: 'share', ic: 'users', t: 'חדש: לעבוד יחד על מחברת',
     x: 'שולחים לחברים קישור למחברת. כל מי שנכנס שולח לך בקשה, ואתה בוחר – לערוך יחד או רק לצפות. רואים את החבר מקליד בזמן אמת.',
     go: 'לשתף מחברת', ok: () => !!newsRecent(), used: () => notebooks.some(n => n.shareId) || sharedList.length > 0, run: () => newsOpenNb(() => shareDialog()) },
