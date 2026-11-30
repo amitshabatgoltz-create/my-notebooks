@@ -6602,7 +6602,7 @@ function firePresence(L, shareId) {
 function stopLive() {
   if (!live) { paintPresence(null); return; }
   const L = live; live = null;
-  if (L.unsub) L.unsub(); if (L.unsubPres) L.unsubPres(); clearInterval(L.presTimer);
+  if (L.unsub) L.unsub(); if (L.unsubPres) L.unsubPres(); clearInterval(L.presTimer); clearInterval(L.paintT);
   if (L.rt) { try { L.rt.offCur(); L.rt.offTxt(); dbRemove(L.rt.me).catch(() => {}); } catch {} }
   cursorEls.clear();
   const cl = $('cursorLayer'); if (cl) cl.innerHTML = '';
@@ -6776,8 +6776,10 @@ function myCaret() {
   const r = sel.getRangeAt(0); const bi = blockIndexOf(r.startContainer); if (bi < 0) return null;
   const blk = topBlocks()[bi]; const pre = document.createRange(); pre.selectNodeContents(blk); pre.setEnd(r.startContainer, r.startOffset);
   const t = pre.toString();
+  // (30.11.2026) sl = כמה אותיות מסומנות (רק בתוך אותה שורה) – החבר רואה את הסימון שלך בצבע שלך
+  let sl = 0; if (!r.collapsed) { const q = document.createRange(); q.setStart(r.startContainer, r.startOffset); if (blk.contains(r.endContainer)) q.setEnd(r.endContainer, r.endOffset); else q.setEnd(blk, blk.childNodes.length); sl = Math.min(2000, q.toString().length); }
   // cx = כמה אותיות לפני הסמן: כך החבר מוצא את המקום הנכון גם אם הטקסט אצלו עוד לא בדיוק אותו דבר
-  return { cb: bi, co: t.length, cx: t.slice(-16), ct: Date.now() };
+  return { cb: bi, co: t.length, cx: t.slice(-16), sl, ct: Date.now() };
 }
 let presT = null, presPending = false;
 function presPush(patch) {
@@ -6791,7 +6793,7 @@ let userActAt = 0;
 ['keydown', 'pointerdown', 'input', 'focus'].forEach(t => $('editor').addEventListener(t, () => { userActAt = Date.now(); }));
 document.addEventListener('selectionchange', () => {
   if (!live || Date.now() - userActAt > 1500 || document.activeElement !== $('editor')) return;
-  const c = myCaret(); if (c && (!live.me || c.cb !== live.me.cb || c.co !== live.me.co || c.cx !== live.me.cx)) presPush(c);
+  const c = myCaret(); if (c && (!live.me || c.cb !== live.me.cb || c.co !== live.me.co || c.cx !== live.me.cx || c.sl !== live.me.sl)) presPush(c);
 });
 // יצאת מהמחברת (חלון אחר, טלפון נעול): הסמן שלך נעלם אצל החברים
 $('editor').addEventListener('blur', () => { if (live) presPush({ cb: -1 }); });
@@ -6810,6 +6812,12 @@ $('editor').addEventListener('mousemove', e => {
   presPush(m);
 });
 $('editor').addEventListener('mouseleave', () => presPush({ mb: -2 }));
+// טווח של len אותיות מהמקום off בשורה (בשביל הסימון של החבר)
+function textRange(blk, off, len) {
+  const at = k => { if (blk.nodeType === 3) return [blk, Math.min(k, blk.length)]; const w = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT); let n, left = k, last = null; while ((n = w.nextNode())) { last = n; if (left <= n.length) return [n, left]; left -= n.length; } return last ? [last, last.length] : null; };
+  const a = at(off), b = at(off + len); if (!a || !b) return null;
+  try { const r = document.createRange(); r.setStart(a[0], a[1]); r.setEnd(b[0], b[1]); return r; } catch { return null; }
+}
 function caretRect(blk, off) {
   if (!blk) return null;
   if (blk.nodeType === 3) { const r = document.createRange(); r.setStart(blk, Math.min(off, blk.length)); r.collapse(true); return r.getClientRects()[0] || null; }
@@ -6846,17 +6854,23 @@ function paintCursors() {
     let E = cursorEls.get(o.id);
     const c = colorOf(o.id), nm = String(o.name || 'חבר') + (o.amb === true ? ' · שגריר' : '');
     if (!E) {
-      E = { line: document.createElement('div'), caret: document.createElement('div'), mouse: document.createElement('div'), cur: null, tgt: null };
+      E = { line: document.createElement('div'), caret: document.createElement('div'), mouse: document.createElement('div'), sel: document.createElement('div'), cur: null, tgt: null };
+      E.sel.className = 'lc-sel'; E.sel.style.setProperty('--c', c); layer.appendChild(E.sel);
       E.line.className = 'lc-line'; E.caret.className = 'lc-caret'; E.caret.innerHTML = '<span></span>';
       E.mouse.className = 'lc-mouse'; E.mouse.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L10 19z"/></svg><span></span>';
       [E.line, E.caret, E.mouse].forEach(x => { x.style.setProperty('--c', c); layer.appendChild(x); });
       cursorEls.set(o.id, E);
     }
-    E.caret.querySelector('span').textContent = nm; E.mouse.querySelector('span').textContent = nm;
+    const typingNow = Date.now() - (o.ct || 0) < 2500 && (o.ct || 0) > (o.mt || 0);
+    E.caret.querySelector('span').textContent = typingNow ? nm + ' מקליד/ה…' : nm; E.mouse.querySelector('span').textContent = nm;
+    E.caret.classList.toggle('typing', typingNow);
     const fc = o.cb >= 0 ? findCaret(blocks, o) : null, blk = fc && fc.blk;
     const b = blk ? rectOf(blk) : null;
     if (b) Object.assign(E.line.style, { display: '', top: (b.top - page.top - 2) + 'px', left: (ed.left - page.left - 8) + 'px', width: (ed.width + 16) + 'px', height: (b.height + 4) + 'px' }); else E.line.style.display = 'none';
     const cr = blk ? caretRect(blk, fc.off) : null;
+    // מה שהחבר סימן – בצבע שלו, כמו ב-Docs
+    E.sel.innerHTML = '';
+    if (blk && o.sl > 0) { const rg = textRange(blk, fc.off, o.sl); if (rg) [...rg.getClientRects()].slice(0, 40).forEach(q => { if (q.width < 1) return; const d = document.createElement('i'); Object.assign(d.style, { top: (q.top - page.top) + 'px', left: (q.left - page.left) + 'px', width: q.width + 'px', height: q.height + 'px' }); E.sel.appendChild(d); }); }
     if (cr) Object.assign(E.caret.style, { display: '', top: (cr.top - page.top) + 'px', left: (cr.left - page.left) + 'px', height: (cr.height || 22) + 'px' }); else E.caret.style.display = 'none';
     let x, y;
     // החבר מקליד (הסמן זז אחרי העכבר): לא מראים את העכבר שלו, כדי שלא ייראה שהוא במקום אחר
@@ -6868,7 +6882,7 @@ function paintCursors() {
     if (x !== undefined && isFinite(x) && isFinite(y)) { E.tgt = { x: x - page.left, y: y - page.top }; if (!E.cur) E.cur = { ...E.tgt }; E.mouse.style.display = ''; }
     else { E.tgt = null; E.mouse.style.display = 'none'; }
   });
-  for (const [id, E] of cursorEls) if (!seen.has(id)) { E.line.remove(); E.caret.remove(); E.mouse.remove(); cursorEls.delete(id); }
+  for (const [id, E] of cursorEls) if (!seen.has(id)) { E.line.remove(); E.caret.remove(); E.mouse.remove(); E.sel && E.sel.remove(); cursorEls.delete(id); }
   // תנועה חלקה של העכבר אל המיקום החדש
   if (!cursorAnim) cursorAnim = requestAnimationFrame(stepCursors);
 }
@@ -7088,7 +7102,7 @@ function startRtdb(L) {
   L.rt = { me: meRef }; remember(L, L.base);
   onDisconnect(meRef).remove().catch(() => {});
   L.pres = () => dbSet(meRef, { name: myName(), at: Date.now(), ...(refHas(10) ? { amb: true } : {}), ...(L.me || {}) }).catch(() => {});
-  L.pres(); L.presTimer = setInterval(L.pres, 20000);
+  L.pres(); L.presTimer = setInterval(L.pres, 20000); L.paintT = setInterval(() => { if (live === L && L.others && L.others.length) paintCursors(); }, 1000);
   L.rt.offCur = onValue(dbRef(rtdb, `cursors/${L.id}`), snap => {
     if (live !== L) return; const v = snap.val() || {}; const now = Date.now();
     L.others = Object.entries(v).map(([id, d]) => ({ id, ...d })).filter(p => p.id !== me.uid && now - (p.at || 0) < 90000);
@@ -7120,7 +7134,7 @@ function liveBroadcast(now) {
   };
   if (now) { send(); return; }
   if (bcT) { bcPending = true; return; }
-  send(); bcT = setTimeout(() => { bcT = null; if (bcPending) { bcPending = false; send(); } }, 150);
+  send(); bcT = setTimeout(() => { bcT = null; if (bcPending) { bcPending = false; send(); } }, 45);   // (30.11.2026) כמעט כל אות – כמו ב-Docs
 }
 
 /* ===== תמונה לטקסט: מצלמים לוח/דף, וה-AI מקליד את זה ===== */
