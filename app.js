@@ -10860,10 +10860,24 @@ const TOUR = [
 // לא קופץ: למשתמש חדש באמצע ההיכרות (onbRun), כשחלון בית הספר עוד מחכה, ביום שקפץ חלון התזכורות, או כשיש חלון אחר פתוח
 const newsRecent = () => notebooks.filter(n => !n.trashed && !isPres(n)).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
 const newsOpenNb = then => { const n = newsRecent(); if (!n) { showLibrary('nb'); return; } openNotebook(n.id); if (then) setTimeout(then, 700); };
+// מבחן קרוב שעוד לא סומן: בין lo ל-hi ימים מהיום
+const newsTest = (lo, hi) => events.filter(e => e.type === 'test' && !e.done && daysUntil(e.date) >= lo && daysUntil(e.date) <= hi).sort((a, b) => a.date.localeCompare(b.date))[0];
+const newsWhen = e => { const d = daysUntil(e.date); return d === 1 ? 'מחר' : d === 2 ? 'בעוד יומיים' : `בעוד ${d} ימים`; };
+let newsAi = null;   // כמה פעמים השתמש בכל כלי AI (stats/{uid}.ai) – נקרא פעם אחת
+const newsUsed = k => !!(newsAi && newsAi[k]);
 const NEWS = [
+  { id: 'pr', ic: 'doc', t: () => `לפני המבחן ${newsWhen(newsTest(1, 7))}: דף תרגול`,
+    x: () => `יש לך ${plainTitle(newsTest(1, 7).title)}. מצלמים דף עבודה של המורה – ומקבלים דף חדש כמוהו, עם שאלות אחרות, כדי להתאמן.`,
+    go: 'להכין דף תרגול', ok: () => !!newsTest(1, 7), used: () => newsUsed('pr'), run: () => prDialog() },
+  { id: 'plan', ic: 'cal', t: () => 'תוכנית למידה למבחן',
+    x: () => `ל${plainTitle(newsTest(3, 14).title)} ${newsWhen(newsTest(3, 14))}: נחלק לך את החומר לחלקים קטנים, כל יום קצת – וזה נכנס ליומן.`,
+    go: 'לבנות תוכנית', ok: () => { const e = newsTest(3, 14); return !!e && !events.some(x => x.planFor === e.id); }, used: () => events.some(x => x.planFor), run: () => planDialog(newsTest(3, 14)) },
   { id: 'acts', ic: 'target', t: 'חדש: החוגים שלך במערכת השעות',
     x: 'כותבים "כדורגל ראשון ושלישי ב-6" או מצלמים את לוח החוגים – ואנחנו מסדרים. ככה רואים איזה יום עמוס, ומקבלים תזכורת להתחיל ללמוד מוקדם כשיש חוג יום לפני מבחן.',
     go: 'להוסיף חוגים', ok: () => actsReady, used: () => acts.length > 0, run: () => actDialog('news') },
+  { id: 'fc', ic: 'cards', t: 'כרטיסיות שינון מהמחברת',
+    x: 'בלחיצה אחת הופכים מחברת לכרטיסיות: שאלה מצד אחד, תשובה מהצד השני. הכי טוב לשנן לפני מבחן.',
+    go: 'ליצור כרטיסיות', ok: () => { const n = newsRecent(); return !!n && (n.html || '').replace(/<[^>]+>/g, '').length > 300; }, used: () => newsUsed('fc'), run: () => newsOpenNb(() => fcOpen()) },
   { id: 'screen', ic: 'home', t: 'חדש: המסך שלך, איך שבא לך',
     x: 'מזיזים ומסתירים כרטיסים, מוסיפים פתק אישי, משפט יומי או מטרה שבועית, ובוחרים רקע – חלל, יער, או תמונה שלך.',
     go: 'לסדר את המסך', ok: () => true, used: () => Object.keys(hcGet()).length > 0, run: () => hcOpen() },
@@ -10874,17 +10888,12 @@ const NEWS = [
   { id: 'share', ic: 'users', t: 'חדש: לעבוד יחד על מחברת',
     x: 'שולחים לחברים קישור למחברת. כל מי שנכנס שולח לך בקשה, ואתה בוחר – לערוך יחד או רק לצפות. רואים את החבר מקליד בזמן אמת.',
     go: 'לשתף מחברת', ok: () => !!newsRecent(), used: () => notebooks.some(n => n.shareId) || sharedList.length > 0, run: () => newsOpenNb(() => shareDialog()) },
-  { id: 'marker', ic: 'mark', t: 'חדש: מרקר בכל הצבעים',
-    x: 'מסמנים טקסט במחברת ובוחרים מרקר – צהוב, ירוק, כחול, ורוד ועוד. ככה מסמנים לעצמכם מה חשוב למבחן.',
-    go: 'לנסות במחברת', ok: () => !!newsRecent() && !narrow(),
-    used: () => notebooks.some(n => /<mark[^>]*data-c=/.test(n.html || '')) || (() => { try { return !!localStorage.getItem('myColors:hl'); } catch { return false; } })(),
-    run: () => newsOpenNb(() => toast('מסמנים טקסט, ובסרגל לוחצים על המרקר')) },
 ];
 let newsT = 0;
-if (location.hostname === 'localhost') window.__newsTest = id => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; const f = NEWS.find(x => x.id === id) || NEWS[0]; dialog(d => { d.classList.add('welcome-dlg', 'news-dlg'); d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-${f.ic}"/></svg></div><h3>${esc(f.t)}</h3><p>${esc(f.x)}</p><div class="row wl-end"><button class="btn btn-primary wl-go">${f.go}</button><button class="btn btn-ghost">אחר כך</button></div>`; }); };   // רק לבדיקה מקומית
+if (location.hostname === 'localhost') window.__newsTest = id => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; const f = NEWS.find(x => x.id === id) || NEWS[0]; dialog(d => { d.classList.add('welcome-dlg', 'news-dlg'); d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-${f.ic}"/></svg></div><h3>${esc(typeof f.t === 'function' ? f.t() : f.t)}</h3><p>${esc(typeof f.x === 'function' ? f.x() : f.x)}</p><div class="row wl-end"><button class="btn btn-primary wl-go">${f.go}</button><button class="btn btn-ghost">אחר כך</button></div>`; }); };   // רק לבדיקה מקומית
 function newsPopSoon(left = 10) {
   clearTimeout(newsT);
-  newsT = setTimeout(() => {
+  newsT = setTimeout(async () => {
     if (!me || shareParam) return;
     if (schLs('newsDay') === todayKey()) return;
     if (onbNew() && !onbDone()) return;                                                    // משתמש חדש – יש לו כבר דבר אחד ביום
@@ -10892,13 +10901,16 @@ function newsPopSoon(left = 10) {
     if ((schLs('pushPop') || {}).t > Date.now() - 12 * 36e5) return;                       // היום כבר קפץ חלון התזכורות
     if ($('home').classList.contains('hidden') || !$('loading').classList.contains('hidden') || !nbSnapOk
       || document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap, #hcPanel')) { if (left) newsPopSoon(left - 1); return; }
+    if (!newsAi) { try { const sn = await getDoc(statsDoc(me.uid)); newsAi = (sn.exists() && sn.data().ai) || {}; } catch { newsAi = {}; } }
+    if (!me || document.querySelector('#dialogRoot .overlay')) return;
     const f = NEWS.find(f => { try { return !localStorage.getItem('news:' + f.id + ':' + me.uid) && f.ok() && !f.used(); } catch { return false; } });
     if (!f) return;
     schLs('newsDay', todayKey()); try { localStorage.setItem('news:' + f.id + ':' + me.uid, '1'); } catch {}
     track('news_pop', { f: f.id });
     dialog(d => {
       d.classList.add('welcome-dlg', 'news-dlg');
-      d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-${f.ic}"/></svg></div><h3>${esc(f.t)}</h3><p>${esc(f.x)}</p>`;
+      const tt = typeof f.t === 'function' ? f.t() : f.t, tx = typeof f.x === 'function' ? f.x() : f.x;
+      d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-${f.ic}"/></svg></div><h3>${esc(tt)}</h3><p>${esc(tx)}</p>`;
       const row = document.createElement('div'); row.className = 'row wl-end';
       const go = document.createElement('button'); go.className = 'btn btn-primary wl-go'; go.textContent = f.go;
       go.onclick = () => { closeDialog(); track('news_go', { f: f.id }); setTimeout(f.run, 250); };
