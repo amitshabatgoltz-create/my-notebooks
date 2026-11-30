@@ -4321,3 +4321,5 @@ html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!import
 #notebook .ed-top .nb-people.has-req .np-n{display:none}
 @keyframes reqPulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 45%,transparent)}50%{box-shadow:0 0 0 7px transparent}}
 @media (prefers-reduced-motion:reduce){#notebook .ed-top .nb-people.has-req{animation:none}}
+/* (30.11.2026, עמית) כל מחברת משותפת תמיד נעולה – אין מתג לנעילה */
+.pp-lock,.nm-lock{display:none!important}
