@@ -3963,7 +3963,7 @@ function renderHome() {
   renderStats(); homeAskChips(); try { homeCustomApply(); } catch (e) { console.warn('home custom', e); }
   morningPaint();
   homeFirstPaint();
-  schoolPaint(); pwaPaint(); pushPopSoon();
+  schoolPaint(); pwaPaint(); pushPopSoon(); newsPopSoon();
   $('homeNotesN').textContent = notebooks.length === 1 ? 'מחברת אחת' : notebooks.length ? `${notebooks.length} מחברות` : 'כל המחברות במקום אחד';
   const now = new Date();
   $('homeDate').textContent = `יום ${HE_DAYS[now.getDay()]}, ${now.getDate()} ב${HE_MONTHS[now.getMonth()]}`;
@@ -6325,14 +6325,14 @@ function redateAuto() {
 // חוגים קבועים אחרי בית הספר ב-users/{uid}/meta/activities {items: [{id, n, k, days: [{d: 0-6, f: 'HH:MM', t: 'HH:MM'}]}], at}.
 // מכניסים בקלות: כותבים כמו שמדברים או מצלמים (לוח אימונים / הודעה מהמאמן) → AI מסדר (actParse), וגם מהעוזר (ADD_ACTIVITY).
 // משהו חד-פעמי (משחק, טיול) → ליומן כאירוע. משמש: מערכת שעות, "בוקר טוב", אזהרה כשהיום שלפני מבחן עמוס, ותזכורות בשרת (pushMsgFor)
-let acts = [], unsubActs = null;
+let acts = [], unsubActs = null, actsReady = false;
 const actsDoc = () => doc(db, 'users', me.uid, 'meta', 'activities');
 const ACT_KINDS = { sport: 'target', scouts: 'users', music: 'mic', dance: 'spark', art: 'palette', study: 'book', other: 'cal' };
 const ACT_QUICK = ['כדורגל', 'כדורסל', 'צופים', 'טניס', 'שחייה', 'מוזיקה', 'ריקוד', 'שיעור פרטי'];
 function subscribeActs() {
   if (unsubActs) unsubActs();
   unsubActs = onSnapshot(actsDoc(), sn => {
-    acts = sn.exists() && Array.isArray(sn.data().items) ? sn.data().items : [];
+    acts = sn.exists() && Array.isArray(sn.data().items) ? sn.data().items : []; actsReady = true;
     if (!$('ttView').classList.contains('hidden')) renderTT();
     if (!$('home').classList.contains('hidden')) morningPaint();
   }, () => { unsubActs = null; });
@@ -10854,10 +10854,64 @@ const TOUR = [
   { sel: '[data-tab="tt"]', e: 'tt', t: 'מערכת שעות', x: 'מצלמים את המערכת מבית הספר, והיא נבנית לבד.' },
   { sel: '[data-tab="gr"]', e: 'grades', t: 'ציונים', x: 'מצלמים את הציונים ורואים ממוצע בכל מקצוע.' },
 ];
+/* ===== חדש באתר (30.11.2026, אבא) – פיצ'ר אחד ביום, רק מה שעוד לא משתמשים בו ===== */
+// כל פיצ'ר מוצג פעם אחת לכל משתמש (news:<id>:<uid>, גם בחשבון דרך SEEN_RE), לכל היותר אחד ביום (newsDay:<uid>).
+// used() = כבר משתמש בזה → מדלגים (ולא מסמנים, כדי שלא יוצג גם אם יפסיק). ok() = מתאים לו עכשיו.
+// לא קופץ: למשתמש חדש באמצע ההיכרות (onbRun), כשחלון בית הספר עוד מחכה, ביום שקפץ חלון התזכורות, או כשיש חלון אחר פתוח
+const newsRecent = () => notebooks.filter(n => !n.trashed && !isPres(n)).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+const newsOpenNb = then => { const n = newsRecent(); if (!n) { showLibrary('nb'); return; } openNotebook(n.id); if (then) setTimeout(then, 700); };
+const NEWS = [
+  { id: 'acts', ic: 'target', t: 'חדש: החוגים שלך במערכת השעות',
+    x: 'כותבים "כדורגל ראשון ושלישי ב-6" או מצלמים את לוח החוגים – ואנחנו מסדרים. ככה רואים איזה יום עמוס, ומקבלים תזכורת להתחיל ללמוד מוקדם כשיש חוג יום לפני מבחן.',
+    go: 'להוסיף חוגים', ok: () => actsReady, used: () => acts.length > 0, run: () => actDialog('news') },
+  { id: 'screen', ic: 'home', t: 'חדש: המסך שלך, איך שבא לך',
+    x: 'מזיזים ומסתירים כרטיסים, מוסיפים פתק אישי, משפט יומי או מטרה שבועית, ובוחרים רקע – חלל, יער, או תמונה שלך.',
+    go: 'לסדר את המסך', ok: () => true, used: () => Object.keys(hcGet()).length > 0, run: () => hcOpen() },
+  { id: 'push', ic: 'bell', t: 'חדש: תזכורת לפני מבחנים',
+    x: 'יומיים לפני ויום לפני מבחן – התראה קטנה, גם כשהאתר סגור. וגם על שיעורי בית למחר.',
+    go: 'להפעיל תזכורות', ok: () => PUSH_OK && Notification.permission === 'default' && Date.now() - ((schLs('pushPop') || {}).t || 0) > 3 * 864e5,
+    used: () => pushOn(), run: () => pushEnable('news') },
+  { id: 'share', ic: 'users', t: 'חדש: לעבוד יחד על מחברת',
+    x: 'שולחים לחברים קישור למחברת. כל מי שנכנס שולח לך בקשה, ואתה בוחר – לערוך יחד או רק לצפות. רואים את החבר מקליד בזמן אמת.',
+    go: 'לשתף מחברת', ok: () => !!newsRecent(), used: () => notebooks.some(n => n.shareId) || sharedList.length > 0, run: () => newsOpenNb(() => shareDialog()) },
+  { id: 'marker', ic: 'mark', t: 'חדש: מרקר בכל הצבעים',
+    x: 'מסמנים טקסט במחברת ובוחרים מרקר – צהוב, ירוק, כחול, ורוד ועוד. ככה מסמנים לעצמכם מה חשוב למבחן.',
+    go: 'לנסות במחברת', ok: () => !!newsRecent() && !narrow(),
+    used: () => notebooks.some(n => /<mark[^>]*data-c=/.test(n.html || '')) || (() => { try { return !!localStorage.getItem('myColors:hl'); } catch { return false; } })(),
+    run: () => newsOpenNb(() => toast('מסמנים טקסט, ובסרגל לוחצים על המרקר')) },
+];
+let newsT = 0;
+if (location.hostname === 'localhost') window.__newsTest = id => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; const f = NEWS.find(x => x.id === id) || NEWS[0]; dialog(d => { d.classList.add('welcome-dlg', 'news-dlg'); d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-${f.ic}"/></svg></div><h3>${esc(f.t)}</h3><p>${esc(f.x)}</p><div class="row wl-end"><button class="btn btn-primary wl-go">${f.go}</button><button class="btn btn-ghost">אחר כך</button></div>`; }); };   // רק לבדיקה מקומית
+function newsPopSoon(left = 10) {
+  clearTimeout(newsT);
+  newsT = setTimeout(() => {
+    if (!me || shareParam) return;
+    if (schLs('newsDay') === todayKey()) return;
+    if (onbNew() && !onbDone()) return;                                                    // משתמש חדש – יש לו כבר דבר אחד ביום
+    if (schoolLoaded && !school) return;                                                   // קודם בית ספר וכיתה
+    if ((schLs('pushPop') || {}).t > Date.now() - 12 * 36e5) return;                       // היום כבר קפץ חלון התזכורות
+    if ($('home').classList.contains('hidden') || !$('loading').classList.contains('hidden') || !nbSnapOk
+      || document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap, #hcPanel')) { if (left) newsPopSoon(left - 1); return; }
+    const f = NEWS.find(f => { try { return !localStorage.getItem('news:' + f.id + ':' + me.uid) && f.ok() && !f.used(); } catch { return false; } });
+    if (!f) return;
+    schLs('newsDay', todayKey()); try { localStorage.setItem('news:' + f.id + ':' + me.uid, '1'); } catch {}
+    track('news_pop', { f: f.id });
+    dialog(d => {
+      d.classList.add('welcome-dlg', 'news-dlg');
+      d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-${f.ic}"/></svg></div><h3>${esc(f.t)}</h3><p>${esc(f.x)}</p>`;
+      const row = document.createElement('div'); row.className = 'row wl-end';
+      const go = document.createElement('button'); go.className = 'btn btn-primary wl-go'; go.textContent = f.go;
+      go.onclick = () => { closeDialog(); track('news_go', { f: f.id }); setTimeout(f.run, 250); };
+      const no = document.createElement('button'); no.className = 'btn btn-ghost'; no.textContent = 'אחר כך';
+      no.onclick = () => { closeDialog(); track('news_no', { f: f.id }); };
+      row.append(go, no); d.appendChild(row);
+    });
+  }, 9000);
+}
 /* ===== "כבר ראיתי" בחשבון: סיורים, הסברים בפעם הראשונה וסרטון החברים – לא מופיעים שוב במכשיר אחר ===== */
 // כל מקום באתר ששומר "ראיתי" ב-localStorage (intro:, tour:, refVid1:, invPop:, ttNudge:) נשמר גם ב-users/{uid}/meta/flags.seen,
 // ובכניסה מושכים משם לפני שמחליטים אם להראות סיור/סרטון
-const SEEN_RE = /^(intro:|tour:|refVid1:|invPop:|ttNudge:|onbNb:|refPush1:)/;
+const SEEN_RE = /^(intro:|tour:|refVid1:|invPop:|ttNudge:|onbNb:|refPush1:|news:)/;
 const lsSet = Storage.prototype.setItem;
 let seenQ = {}, seenT = 0;
 const seenMine = k => { const m = k.match(/:([A-Za-z0-9]{20,})$/); return !m || (me && m[1] === me.uid); };   // מפתח של משתמש אחר באותו מכשיר – לא שלנו
