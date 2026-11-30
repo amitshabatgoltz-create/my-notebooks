@@ -10547,6 +10547,30 @@ function admSchools(list) {
     ${rows.length ? `<div class="adm-sch-list">${rows.map(s => `<div class="adm-sch-row"><div><b dir="auto">${esc(s.n)}</b>${s.t ? ` <small class="muted-s">${esc(s.t)}</small>` : ''}</div><span class="adm-sch-n">${s.users}</span><div class="adm-sch-cls">${Object.entries(s.cls).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span class="chip-btn">${esc(c)}: ${kids(n)}</span>`).join('')}</div></div>`).join('')}</div>` : '<p class="noev">עוד אף אחד לא מילא.</p>'}
     ${no.length ? `<details class="adm-sch-no"><summary>מי עוד לא מילא (${no.length})</summary><div class="adm-sch-nolist">${no.map(u => `<div><button type="button" class="link adm-user" data-uid="${esc(u.id)}" dir="auto">${esc(u.name || u.email || 'משתמש')}</button><small class="muted-s">נכנס ${ago(u.last)}</small><small class="adm-ask${u.schAsk && u.schAsk.x ? ' x' : u.schAsk && u.schAsk.p ? ' p' : ''}">${u.schAsk && u.schAsk.x ? 'ראה את החלון וסגר בלי למלא' : u.schAsk && u.schAsk.p ? 'החלון קפץ לו' : 'עוד לא ראינו שהחלון קפץ'}</small></div>`).join('')}</div></details>` : ''}</div>`;
 }
+// (30.11.2026, אבא) לשונית פיצ'רים: כמה תלמידים השתמשו בכל פיצ'ר עד היום. כלי AI, בית ספר וחברים – מ-stats;
+// השאר (יומן, מערכת, חוגים, תזכורות, שיתוף...) – מהשרת (featStats, רק למנהלים, מחזיר רק מספרים)
+const FEAT_GROUPS = [
+  ['מחברות', [['nbOwn', 'מחברת משלו (לא מהמוכנות)'], ['ai:ocr', 'צילום לוח → טקסט'], ['share', 'שיתף מחברת'], ['joined', 'נכנס למחברת של חבר'], ['pres', 'מצגת']]],
+  ['לימוד למבחן', [['ai:sum', 'סיכום למבחן'], ['ai:fc', 'כרטיסיות שינון'], ['ai:pr', 'דף תרגול דומה'], ['ai:kit', 'שאלונים ודפי חזרה'], ['ai:qa', 'עבודה מהמורה'], ['ai:wr', 'כתיבה עם AI'], ['plan', 'תוכנית למידה למבחן']]],
+  ['עוזר לימודי', [['ai:chat', 'שאל את העוזר'], ['ai:cf', 'העלה קובץ לעוזר'], ['ai:img', 'יצירת תמונה'], ['aimem', 'העוזר זוכר עליו משהו']]],
+  ['יומן ומערכת', [['cal', 'הוסיף משהו ליומן'], ['test', 'מבחן ביומן'], ['hw', 'שיעורי בית ביומן'], ['tt', 'מערכת שעות משלו'], ['clsTT', 'מערכת שעות מהכיתה'], ['clsTests', 'מבחנים מהכיתה'], ['acts', 'חוגים'], ['grades', 'ציונים'], ['push', 'תזכורות (Push)'], ['ai:imp', 'ייבוא מצילום (מערכת/מבחנים/ציונים)']]],
+  ['עוד', [['sch', 'בית ספר וכיתה'], ['ref', 'הביא חבר'], ['shop', 'קנה בחנות'], ['streak7', 'רצף של 7 ימים לפחות']]],
+];
+async function admFeat(list, brought) {
+  const box = $('admFeat'); if (!box) return;
+  const N = list.length, loc = {};
+  const inc = k => { loc[k] = (loc[k] || 0) + 1; };
+  list.forEach(u => { Object.entries(u.ai || {}).forEach(([k, v]) => { if (+v > 0) inc('ai:' + k); }); if (u.sch && u.sch.n && +u.sch.c) inc('sch'); if (brought[u.id]) inc('ref'); });
+  let srv = null, err = '';
+  try { await ensureAppCheck(); srv = (await httpsCallable(getFunctions(fb, 'europe-west1'), 'featStats', { timeout: 120000 })({})).data; }
+  catch (e) { err = (e && e.message) || 'שגיאה'; console.warn('featStats', e); }
+  if (!$('admFeat')) return;
+  const val = k => k.startsWith('ai:') || k === 'sch' || k === 'ref' ? (loc[k] || 0) : srv ? (srv.f[k] || 0) : null;
+  const row = ([k, name]) => { const v = val(k), p = v == null ? 0 : admPct(v, N);
+    return `<div class="adm-dev-row"><span class="adm-dev-n">${esc(name)}</span><span class="gb-track"><i style="width:${v ? Math.max(2, p) : 0}%"></i></span><b>${v == null ? '–' : v}</b><small>${v == null ? '' : p + '%'}</small></div>`; };
+  box.innerHTML = `<div class="card"><h3>מי השתמש במה – עד היום</h3><p class="muted-s">כמה תלמידים (מתוך ${N}, בלי המנהלים) השתמשו בכל פיצ'ר לפחות פעם אחת. "המסך שלי" נשמר רק במכשיר – אי אפשר לספור.${err ? ` <b>חלק מהמספרים לא נטענו מהשרת (${esc(err)}).</b>` : ''}</p></div>`
+    + FEAT_GROUPS.map(([g, items]) => `<div class="card"><h3>${esc(g)}</h3><div class="adm-dev">${items.slice().sort((a, b) => (val(b[0]) || 0) - (val(a[0]) || 0)).map(row).join('')}</div></div>`).join('');
+}
 // מאיפה הגיעו (29.11.2026): מטיקטוק (stats.src = 'tt', מהקישור בביו), דרך חבר (ref), ושאר
 const SRC_NAMES = { tt: 'טיקטוק', ig: 'אינסטגרם', yt: 'יוטיוב', wa: 'וואטסאפ' };
 function admSources(list) {
@@ -10561,7 +10585,7 @@ function admSources(list) {
 /* ---- ניהול האתר: לשוניות – תמונת מצב (דשבורד), ניתוח, היום, משתמשים, עוד (27.11.2026) ---- */
 // הנתונים לפי יום (days) נשמרים 21 יום ונספרים מ-12.11.2026, אז כל ההשוואות הן בתוך החלון הזה
 const ADM_DATA0 = '2026-11-12';
-const ADM_TABS = [['dash', 'תמונת מצב'], ['an', 'ניתוח'], ['today', 'היום'], ['users', 'משתמשים'], ['more', 'חנות וחברים'], ['sch', 'בתי ספר']];
+const ADM_TABS = [['dash', 'תמונת מצב'], ['an', 'ניתוח'], ['today', 'היום'], ['users', 'משתמשים'], ['more', 'חנות וחברים'], ['sch', 'בתי ספר'], ['feat', 'פיצ\'רים']];
 let admTab = (() => { try { return localStorage.getItem('admTab') || 'dash'; } catch { return 'dash'; } })();
 const admKeys = (n, back = 0) => Array.from({ length: n }, (_, i) => key(new Date(Date.now() - (back + n - 1 - i) * 864e5)));
 const admOn = (u, k) => u.lastDay === k || !!(u.days && u.days[k]);
@@ -10802,6 +10826,7 @@ async function renderAdmin() {
     <div class="adm-pane hidden" data-p="today">${admSiteAi(site)}${admToday(list, tk, dMin, dAi, fmtMin, toolName)}</div>
     <div class="adm-pane hidden" data-p="more">${admSources(list)}${admShop(shopSt)}${admMarketers(list, brought, promoIds)}</div>
     <div class="adm-pane hidden" data-p="sch">${admSchools(list)}</div>
+    <div class="adm-pane hidden" data-p="feat" id="admFeat"><div class="card"><p class="muted-s">סופר...</p></div></div>
     <div class="adm-pane hidden" data-p="users"><div class="adm-ubar"><input type="search" id="admUq" placeholder="חיפוש לפי שם, אימייל או בית ספר" dir="auto"><div class="adm-seg adm-uf" role="group" aria-label="סינון">${[['all', 'הכל'], ['act', 'פעילים השבוע'], ['nw', 'חדשים השבוע'], ['risk', 'בסיכון']].map(([k, t]) => `<button type="button" data-uf="${k}" class="${k === admUf ? 'on' : ''}" aria-pressed="${k === admUf}">${t}</button>`).join('')}</div><span class="muted-s">מוצגים <b id="admUn">${list.length}</b></span></div>
     <div class="card"><h3>המשתמשים (${list.length})</h3><div class="adm-scroll"><table class="gr-table adm-table"><thead><tr><th>שם</th><th>אימייל</th><th>נרשם</th><th>נכנס לאחרונה</th><th>שעות כניסה היום</th><th>מחברות</th><th>זמן היום</th><th>זמן כולל</th><th>AI</th><th>לומיקס</th><th>הביא חברים</th><th>הגיע דרך</th><th>בית ספר</th><th>כיתה</th><th>מכשיר</th><th>קישור הזמנה</th></tr></thead><tbody>
       ${sorted.map(u => `<tr><td><button type="button" class="link adm-user" data-uid="${esc(u.id)}" title="מה הוא עשה בשבועות האחרונים">${esc(u.name || '–')}</button></td><td dir="ltr" class="adm-mail">${esc(u.email || '')}</td><td>${u.first ? esc(fmtDate(u.first)) : '–'}</td><td>${ago(u.last)}${u.last && now - u.last < day ? ` <small class="muted-s" dir="ltr">${hmIL(u.last)}</small>` : ''}</td><td dir="ltr" class="adm-tt">${hrsOf(u.days && u.days[tk]).join(' · ') || '–'}</td><td>${u.nb ?? '–'}</td><td>${fmtMin(dMin(u))}</td><td>${fmtMin(+u.mins || 0)}</td><td>${sumAi(u) || '–'}</td><td>${lx[u.id] ? `<b>${lx[u.id].bal || 0}</b> <small class="muted-s">(הרוויח ${lx[u.id].total || 0})</small>` : '–'}</td><td>${brought[u.id] ? `<b>${brought[u.id]}</b>` : '–'}</td><td>${u.ref ? `${esc((byId[u.ref] && byId[u.ref].name) || 'מישהו')} <button type="button" class="link adm-ref" data-uid="${esc(u.id)}">שינוי</button>` : `<button type="button" class="btn btn-ghost adm-ref" data-uid="${esc(u.id)}">שיוך</button>`}</td><td>${u.sch ? `${esc(u.sch.n || '')}${u.sch.t ? ` <small class="muted-s">${esc(u.sch.t)}</small>` : ''}` : '–'}</td><td>${esc(classLabel(u.sch)) || '–'}</td><td>${esc(u.device || '')}</td><td><button type="button" class="btn btn-ghost adm-inv" data-uid="${esc(u.id)}">העתקה</button></td></tr>`).join('')}
@@ -10811,7 +10836,7 @@ async function renderAdmin() {
   box.querySelectorAll('.adm-table tbody tr').forEach(tr => [...tr.children].forEach((td, i) => td.setAttribute('data-l', ths[i] || '')));
   const riskIds = new Set(C.risk.map(u => u.id)), newIds = new Set(C.new0.map(u => u.id)), actIds = new Set(C.wau.map(u => u.id));
   box.querySelectorAll('.adm-table tbody tr').forEach((tr, i) => { const u = sorted[i]; if (!u) return; tr.dataset.act = actIds.has(u.id) ? '1' : ''; tr.dataset.nw = newIds.has(u.id) ? '1' : ''; tr.dataset.risk = riskIds.has(u.id) ? '1' : ''; });
-  admTabShow(admTab); admUsersFilter();
+  admTabShow(admTab); admUsersFilter(); admFeat(list, brought);
   box.querySelectorAll('.gs-wait').forEach(x => x.classList.remove('gs-wait'));
 }
 

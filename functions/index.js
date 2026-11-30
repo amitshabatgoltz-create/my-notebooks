@@ -1178,6 +1178,39 @@ exports.pushDaily = onSchedule({ schedule: '30 18 * * *', timeZone: 'Asia/Jerusa
   console.log('pushDaily', JSON.stringify({ devices: n, users, sent, tm }));
 });
 // מיד אחרי שמפעילים: התראת ניסיון למכשירים של מי שביקש (פעם בדקה לכל היותר)
+// ===== ניהול האתר: כמה תלמידים השתמשו בכל פיצ'ר עד היום (30.11.2026, אבא) =====
+// רק מנהלים. סופר רק מי שיש לו stats (= תלמידים, בלי המנהלים). מחזיר מספרים בלבד – בלי שמות
+const ADMIN_HASH = ['696992ad6f8db2e6bfec3398b9b1ed3b123f1d15c30724c3f9a858fd729cb8e8', '320f2461e41929bbcdff8136b5076f6a7bba98b91bfb7298eab89d02e165f2ee', '848508550aed4b682f69211cefe1f810248ca9450b5c14d68e6b52d3b9e1dc7d'];
+function isAdminTok(token) {
+  if (isOwner(token)) return true;
+  if (!token || !token.email || token.email_verified !== true) return false;
+  return ADMIN_HASH.includes(crypto.createHash('sha256').update('my-notebooks:' + String(token.email).toLowerCase()).digest('hex'));
+}
+exports.featStats = onCall({ region: 'europe-west1', timeoutSeconds: 120, memory: '512MiB' }, async req => {
+  if (!req.auth || !isAdminTok(req.auth.token)) throw new HttpsError('permission-denied', 'רק למנהלים');
+  const kids = new Set((await db.collection('stats').select().get()).docs.map(d => d.id));
+  const F = {}; const add = (k, uid) => { if (uid && kids.has(uid)) (F[k] = F[k] || new Set()).add(uid); };
+  const uidOf = d => { const u = d.ref.parent.parent; return u ? u.id : ''; };
+  const ev = await db.collectionGroup('events').select('type', 'planFor', 'fromClass').get();
+  ev.docs.forEach(d => { const x = d.data(), u = uidOf(d); if (x.fromClass) { add('clsTests', u); return; } add('cal', u);
+    if (x.type === 'test') add('test', u); if (x.type === 'hw') add('hw', u); if (x.planFor) add('plan', u); if (String(d.id).startsWith('mashov-')) add('mashov', u); });
+  const meta = await db.collectionGroup('meta').get();
+  meta.docs.forEach(d => { const x = d.data() || {}, u = uidOf(d);
+    if (d.id === 'timetable' && Object.values(x.days || {}).some(a => Array.isArray(a) && a.some(Boolean))) add(x.fromClass ? 'clsTT' : 'tt', u);
+    if (d.id === 'grades' && (x.items || []).length) add('grades', u);
+    if (d.id === 'activities' && (x.items || []).length) add('acts', u);
+    if (d.id === 'aimem' && (x.items || []).length) add('aimem', u);
+  });
+  (await db.collectionGroup('push').select().get()).docs.forEach(d => add('push', uidOf(d)));
+  (await db.collectionGroup('cards').select().get()).docs.forEach(d => add('cards', uidOf(d)));
+  (await db.collectionGroup('shared').select().get()).docs.forEach(d => add('joined', uidOf(d)));
+  (await db.collection('shares').select('owner', 'src').get()).docs.forEach(d => { const x = d.data(); if (!x.src) add('share', x.owner); });
+  (await db.collectionGroup('notebooks').select('kind', 'layout', 'starter').get()).docs.forEach(d => { const x = d.data(), u = uidOf(d);
+    if (x.kind === 'pres' || x.layout === 'slides') add('pres', u); else if (!x.starter) add('nbOwn', u); });
+  (await db.collection('streaks').select('best').get()).docs.forEach(d => { if ((d.data().best || 0) >= 7) add('streak7', d.id); });
+  (await db.collection('wallet').select('owned', 'log', 'extra').get()).docs.forEach(d => { const x = d.data(); if ((x.owned || []).length || (x.log || []).some(l => l && String(l.t || '').startsWith('buy:')) || Object.keys((x.extra && x.extra.n) || {}).length) add('shop', d.id); });
+  return { total: kids.size, at: Date.now(), f: Object.fromEntries(Object.entries(F).map(([k, v]) => [k, v.size])) };
+});
 exports.pushTest = onCall({ region: 'europe-west1', secrets: [VAPID_PRIVATE], timeoutSeconds: 30 }, async req => {
   const uid = req.auth && req.auth.uid; if (!uid) throw new HttpsError('unauthenticated', 'login');
   const ref = db.doc(`users/${uid}/meta/pushTest`), last = (await ref.get()).data();
