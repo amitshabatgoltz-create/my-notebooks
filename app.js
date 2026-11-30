@@ -3647,6 +3647,7 @@ $('homeFirstNew').onclick = () => { track('first_nb_new', {}); newNotebook(); };
 // "לא עכשיו" – הכרטיס חוזר עוד פעם אחת בלבד אחרי שבועיים. תמיד אפשר לשנות מתפריט החשבון
 // (25.11.2026) SCH_ON = false: עמית ביקש לחכות עד שהכללים מודבקים ב-Firebase – בינתיים רק מנהלים רואים (כרטיס ותפריט)
 const SCH_ON = true;   // (26.11.2026) הכללים עלו – פתוח לכולם
+// (30.11.2026, אבא) מי שלא מילא – החלון קופץ בכל כניסה (schPop3 = מספר הכניסה), "לא עכשיו" עד הכניסה הבאה (schSkip3)
 // (27.11.2026, אבא) שואלים כבר בכניסה הראשונה (ברישום), והחלון קופץ פעם אחת לכל מי שעוד לא מילא – גם למי שכבר ראה/דילג (מפתחות חדשים schPop2/schSkip2)
 const SCH_AFTER = 1, SCH_AGAIN = 14 * 864e5, SCH_GAP = 30 * 60000;
 const GRADE_HE = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז׳', 'ח׳', 'ט׳', 'י׳', 'י״א', 'י״ב'];
@@ -3668,13 +3669,13 @@ function schoolEnter() {
 }
 function schoolPaint() {
   const el = $('homeSchool'); if (!el) return;
-  const ent = me && schLs('schEnt'), sk = me && schLs('schSkip2');
+  const ent = me && schLs('schEnt'), sk = me && schLs('schSkip3');
   const show = !!me && (SCH_ON || isAdmin()) && schoolLoaded && !school && !!ent && (ent.n >= SCH_AFTER || !!clsInvGet()) && !shareParam
-    && (!sk || (sk.n < 2 && Date.now() - sk.t > SCH_AGAIN))
+    && (!sk || sk.e !== ent.n)   // (30.11.2026, אבא) "לא עכשיו" מסתיר רק עד הכניסה הבאה
     && $('homeFirst').classList.contains('hidden');   // מי שעוד אין לו מחברת – קודם המחברת
   if (show && el.classList.contains('hidden')) track('school_card', {});
   el.classList.toggle('hidden', !show);
-  if (show && !schLs('schPop2')) schoolPopSoon();
+  if (show && schLs('schPop3') !== ent.n) schoolPopSoon();
 }
 // ===== הכיתה שלי (26.11.2026, רעיון של עמית) =====
 // השרת (classInfo) מחזיר רק מספרים והצעות – לא שמות ולא מי העלה (כל אחד יכול לכתוב שהוא בכיתה). הצעה רק כש-3 מהכיתה מסכימים.
@@ -3820,9 +3821,10 @@ const schAskMark = k => { if (!me || isAdmin()) return; setDoc(statsDoc(me.uid),
 function schoolPopSoon(left = 10) {
   clearTimeout(schPopT);
   schPopT = setTimeout(() => {
-    if (!me || school || schLs('schPop2') || $('homeSchool').classList.contains('hidden')) return;
+    const en = (schLs('schEnt') || {}).n;
+    if (!me || school || schLs('schPop3') === en || $('homeSchool').classList.contains('hidden')) return;
     if ($('home').classList.contains('hidden') || document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap')) { if (left) schoolPopSoon(left - 1); return; }
-    schLs('schPop2', Date.now()); track('school_open', { from: 'pop' }); schAskMark('p'); schoolDialog();
+    schLs('schPop3', en); track('school_open', { from: 'pop' }); schAskMark('p'); schoolDialog();
   }, 6000);
 }
 // ===== הוספה למסך הבית בטלפון (27.11.2026, אבא) – מהכניסה השנייה, כרטיס במסך הבית (רק כשאין כרטיס מחברת ראשונה/בית ספר) =====
@@ -3873,21 +3875,28 @@ function pwaIosHelp() {
   });
 }
 $('homeSchoolGo').onclick = () => { track('school_open', { from: 'card' }); schoolDialog(); };
-$('homeSchoolSkip').onclick = () => { const sk = schLs('schSkip2') || { n: 0 }; schLs('schSkip2', { n: sk.n + 1, t: Date.now() }); track('school_skip', { n: sk.n + 1 }); schAskMark('x'); schoolPaint(); };
+$('homeSchoolSkip').onclick = () => { schLs('schSkip3', { e: (schLs('schEnt') || {}).n }); track('school_skip', {}); schAskMark('x'); schoolPaint(); };
 $('schoolBtn').addEventListener('click', () => { $('userMenu').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); track('school_open', { from: 'menu' }); schoolDialog(); });
 const schNorm = s => String(s || '').replace(/["'״׳`\-–.,()]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+// (30.11.2026, אבא) חיפוש סלחני: כתיב חסר/מלא (גימנסיה = גמנסיה, קריית = קרית, תקוה = תקווה) וקיצורים (ת"א, ב"ש, פ"ת...)
+const schSk = w => w[0] + w.slice(1).replace(/[וי]/g, '');
+const SCH_ABBR = { 'ת א': 'תל אביב', 'תא': 'תל אביב', 'ב ש': 'באר שבע', 'פ ת': 'פתח תקווה', 'ר ג': 'רמת גן', 'ראשל צ': 'ראשון לציון', 'ראשלצ': 'ראשון לציון', 'י ם': 'ירושלים', 'ק ש': 'קרית שמונה', 'ליד ה': 'ליד האוניברסיטה', 'לידה': 'ליד האוניברסיטה' };
 async function schoolListGet() {
   if (schoolList) return schoolList;
   const r = await fetch('schools.json?v=1'); const a = await r.json();
-  schoolList = a.map(([c, n, t]) => { const k = schNorm(n + ' ' + t); return { c, n, t, k, w: k.split(' '), kn: schNorm(n) }; });
+  schoolList = a.map(([c, n, t]) => { const k = schNorm(n + ' ' + t), w = k.split(' '); return { c, n, t, k, w, ws: w.map(schSk), kn: schNorm(n) }; });
   return schoolList;
 }
 function schoolFind(q) {
-  const w = schNorm(q).split(' ').filter(Boolean); if (!w.length || !schoolList) return [];
-  const out = [];
-  for (const s of schoolList) if (w.every(x => s.w.some(y => y.startsWith(x) || y.startsWith('ה' + x)))) out.push(s);   // כל מילה – תחילת מילה בשם או ביישוב
+  let qq = ' ' + schNorm(q) + ' '; for (const [a, b] of Object.entries(SCH_ABBR)) qq = qq.split(' ' + a + ' ').join(' ' + b + ' ');
+  const w = qq.trim().split(' ').filter(Boolean); if (!w.length || !schoolList) return [];
+  const wsk = w.map(schSk), out = [];
+  for (const s of schoolList) {   // כל מילה – תחילת מילה בשם או ביישוב (קודם בדיוק, ואם לא – בלי ו/י באמצע)
+    let ex = 1;
+    if (w.every((x, i) => s.w.some(y => y.startsWith(x) || y.startsWith('ה' + x)) || (ex = 0, s.ws.some(y => y.startsWith(wsk[i]) || y.startsWith('ה' + wsk[i]))))) { s._ex = ex; out.push(s); }
+  }
   const qn = w.join(' ');
-  out.sort((a, b) => (b.kn.startsWith(qn) - a.kn.startsWith(qn)) || a.n.length - b.n.length);
+  out.sort((a, b) => (b._ex - a._ex) || (b.kn.startsWith(qn) - a.kn.startsWith(qn)) || a.n.length - b.n.length);
   return out.slice(0, 8);
 }
 if (location.hostname === 'localhost') window.__schTest = () => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; schoolDialog(); };   // רק לבדיקה מקומית
@@ -4936,7 +4945,7 @@ function pushPopSoon(left = 10) {
     if (!me || !PUSH_OK || Notification.permission !== 'default' || shareParam) return;
     const pp = schLs('pushPop') || { n: 0, t: 0 };
     if (pp.n >= 3 || Date.now() - pp.t < 7 * 864e5) return;
-    if (schoolLoaded && !school && !schLs('schPop2')) return;   // קודם בית ספר וכיתה
+    if (schoolLoaded && !school && schLs('schPop3') !== (schLs('schEnt') || {}).n) return;   // קודם בית ספר וכיתה
     if ($('home').classList.contains('hidden') || document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap')) { if (left) pushPopSoon(left - 1); return; }
     schLs('pushPop', { n: pp.n + 1, t: Date.now() }); track('push_pop', { n: pp.n + 1 });
     dialog(d => {
