@@ -11796,7 +11796,9 @@ function renderFriends() {
   $('frCopy').onclick = copy; $('frCopy2').onclick = copy;
   $('frShop').onclick = () => shopOpen('skin');
   $('frShare').onclick = async () => {
-    const text = 'מצאתי אתר שחוסך המון זמן בלימודים: מצלמים את הלוח והוא מקליד את זה למחברת, ויש סיכום למבחן בלחיצה. בחינם, ומי שנרשם דרך הקישור הזה מקבל מתנה:';
+    const text = `קיבלת הזמנה מ${(myName() || 'חבר').split(' ')[0]} לאתר "המחברות שלי"!
+אתר חינמי ללימודים: מצלמים את הלוח והוא נכנס למחברת, וסיכום למבחן בלחיצה.
+נכנסים מהקישור ומקבלים מתנה:`;
     track('invite_send', { from: 'page' });
     if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'המחברות שלי', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
@@ -11830,7 +11832,9 @@ async function inviteDialog() {
     d.querySelector('[data-close]').onclick = closeDialog;
     d.querySelector('[data-help]').onclick = () => { closeDialog(); setTimeout(refGuide, 260); };
     d.querySelector('[data-share]').onclick = async () => {
-      const text = 'מצאתי אתר שחוסך המון זמן בלימודים: מצלמים את הלוח והוא מקליד את זה למחברת, ויש סיכום למבחן בלחיצה. בחינם, ומי שנרשם דרך הקישור הזה מקבל מתנה:';
+      const text = `קיבלת הזמנה מ${(myName() || 'חבר').split(' ')[0]} לאתר "המחברות שלי"!
+אתר חינמי ללימודים: מצלמים את הלוח והוא נכנס למחברת, וסיכום למבחן בלחיצה.
+נכנסים מהקישור ומקבלים מתנה:`;
       track('invite_send', {});
       if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'המחברות שלי', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
       window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
