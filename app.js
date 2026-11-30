@@ -584,13 +584,13 @@ let nbEndUser = 0;
 ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { nbEndUser = Date.now(); }, { passive: true, capture: true }));
 function nbScrollSoon(id) {
   const t0 = Date.now();
-  [450, 1100, 2000].forEach((ms, k) => setTimeout(() => { if (openId === id && nbEndUser < t0) nbScrollEnd(id, k === 0); }, ms));
+  [60, 400, 1000, 1800].forEach((ms, k) => setTimeout(() => { if (openId === id && nbEndUser < t0) nbScrollEnd(id, k === 0); }, ms));
 }
 function nbScrollEnd(id, first) {
   if (openId !== id || $('notebook').classList.contains('hidden')) return;
   const ed = $('editor'), last = [...ed.children].reverse().find(x => x.textContent.trim() || x.querySelector('img,table,canvas')) || ed.lastElementChild; if (!last) return;
   const r = last.getBoundingClientRect(), y = Math.max(0, window.scrollY + r.bottom - innerHeight * .62);
-  if (Math.abs(y - window.scrollY) > 40) window.scrollTo({ top: y, behavior: first && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  if (Math.abs(y - window.scrollY) > 40) window.scrollTo({ top: y, behavior: 'auto' });   // (30.11.2026, עמית) מיד, בלי אנימציה
   // במחשב גם הסמן מחכה בסוף; בטלפון לא – אחרת המקלדת קופצת
   if (first && edCan() && !matchMedia('(pointer: coarse)').matches) { try { ed.focus({ preventScroll: true }); const rg = document.createRange(); rg.selectNodeContents(ed); rg.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); } catch {} }
 }
