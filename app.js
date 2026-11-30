@@ -577,15 +577,22 @@ function openNotebook(id) {
   $('aiMath').classList.toggle('hidden', !isMathNb(n) || !edCan());
   $('aiMath').closest('.ai-strip').classList.toggle('math-on', isMathNb(n) && edCan());
   // (30.11.2026, עמית) נכנסים למחברת – גוללים לבד למטה, לסוף מה שכתוב, כדי להמשיך לכתוב (לא במצגות)
-  if (!isPres(n)) setTimeout(() => nbScrollEnd(id), 420);
+  if (!isPres(n)) nbScrollSoon(id);
 }
-function nbScrollEnd(id) {
-  if (openId !== id) return;
+// כמה ניסיונות (תמונות וטבלאות נטענות ומשנות את הגובה), ועוצרים ברגע שהמשתמש גלל או לחץ בעצמו
+let nbEndUser = 0;
+['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { nbEndUser = Date.now(); }, { passive: true, capture: true }));
+function nbScrollSoon(id) {
+  const t0 = Date.now();
+  [450, 1100, 2000].forEach((ms, k) => setTimeout(() => { if (openId === id && nbEndUser < t0) nbScrollEnd(id, k === 0); }, ms));
+}
+function nbScrollEnd(id, first) {
+  if (openId !== id || $('notebook').classList.contains('hidden')) return;
   const ed = $('editor'), last = [...ed.children].reverse().find(x => x.textContent.trim() || x.querySelector('img,table,canvas')) || ed.lastElementChild; if (!last) return;
-  const r = last.getBoundingClientRect(), y = window.scrollY + r.bottom - innerHeight * .62;
-  if (y > window.scrollY + 40) window.scrollTo({ top: y, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const r = last.getBoundingClientRect(), y = Math.max(0, window.scrollY + r.bottom - innerHeight * .62);
+  if (Math.abs(y - window.scrollY) > 40) window.scrollTo({ top: y, behavior: first && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
   // במחשב גם הסמן מחכה בסוף; בטלפון לא – אחרת המקלדת קופצת
-  if (edCan() && !matchMedia('(pointer: coarse)').matches) { try { ed.focus({ preventScroll: true }); const rg = document.createRange(); rg.selectNodeContents(ed); rg.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); } catch {} }
+  if (first && edCan() && !matchMedia('(pointer: coarse)').matches) { try { ed.focus({ preventScroll: true }); const rg = document.createRange(); rg.selectNodeContents(ed); rg.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); } catch {} }
 }
 $('backBtn').onclick = async () => { await flush(); stopLive(); if (document.body.classList.contains('editing-shared') && location.search) history.replaceState(null, '', location.pathname); document.body.classList.remove('editing-shared'); showLibrary(); };
 $('newBtn').onclick = () => newNotebook();
