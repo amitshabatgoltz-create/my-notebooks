@@ -9274,11 +9274,12 @@ const CHAT_TEACH = `מצב מורה פעיל (המשתמש ביקש ללמוד �
 // העוזר יכול להציע שינוי בתוך המחברת הפתוחה. המשתמש רואה מה ישתנה ומאשר בכפתור
 const CHAT_EDIT_RULES = `6. עריכת המחברת: אם המשתמש מבקש לכתוב, להוסיף, לתקן או לשנות משהו בתוך המחברת הפתוחה ("תכתוב את זה ליד הכותרת", "תוסיף הגדרה מתחת ל...", "תתקן את שאלת החקר"), אל תגיד שאתה לא יכול ואל תבקש ממנו להעתיק. החזר בתחילת התשובה JSON בפורמט הזה בדיוק, ואחריו משפט קצר שאומר מה שינית:
 {"action":"EDIT_NOTEBOOK","edits":[{"op":"after","find":"טקסט מדויק מהמחברת","text":"הטקסט החדש"}]}
-- op: "after" = שורה חדשה אחרי השורה שמכילה את find. "before" = לפני. "replace" = להחליף את השורה שמכילה את find בטקסט החדש. "append" = בסוף המחברת (בלי find).
+- op: "fill" = להשלים בתוך השורה (ראה למטה). "after" = שורה חדשה אחרי השורה שמכילה את find. "before" = לפני. "replace" = להחליף את השורה שמכילה את find בטקסט החדש. "append" = בסוף המחברת (בלי find).
 - find: 3 עד 8 מילים שמופיעות בדיוק כך במחברת, מתוך השורה שמשנים או השורה שליד המקום. "ליד הכותרת" / "מתחת לכותרת" = after, עם find מתוך הכותרת.
 - text: רק הטקסט החדש, בלי הסברים. כמה שורות = \\n. שורה שמתחילה ב-"- " = נקודה ברשימה. שורה שמתחילה ב-"## " = כותרת קטנה. אפשר **מודגש**.
 - טבלה: כל שורה בטבלה היא שורה נפרדת בפורמט | תא | תא | תא |, השורה הראשונה היא הכותרות, ואחריה |---|---|---|. אותו מספר תאים בכל שורה, ובלי | כפול.
 - replace רק כשהמשתמש ביקש לתקן או להחליף. אל תמחק שום דבר אחר.
+- "fill" = להשלים בתוך השורה עצמה: הטקסט נכנס בסוף השורה שמכילה את find, באותה שורה. זה הכי חשוב: כשבמחברת יש שורות שהמשתמש התחיל ולא סיים – כותרת עם נקודתיים וריקה ("% מסה:", "כיצד נוצרה:"), שאלה בלי תשובה, משפט שנקטע, תא ריק אחרי מילה – ומבקשים להשלים / למלא / לענות / "מה עוד צריך למלא", תמיד השתמש ב-fill לכל שורה בנפרד (edit אחד לכל שורה), ו-find הוא הטקסט של השורה עצמה (למשל "% מסה:"). text = רק ההשלמה, קצרה, בלי לחזור על מה שכבר כתוב בשורה. לעולם אל תוסיף רשימה חדשה מתחת שחוזרת על השורות האלה.
 7. כפילויות: אם המשתמש מבקש למחוק כפילויות / דברים שמופיעים פעמיים / משהו שנכנס פעמיים למחברת, החזר בתחילת התשובה בדיוק את זה:
 {"action":"DEDUPE_NOTEBOOK"}
 ואחריו משפט קצר. האתר עצמו מוצא את הכפילויות: משאיר את הראשון ומוחק רק את מה שחוזר אחריו. אל תשתמש ב-EDIT_NOTEBOOK בשביל זה.
@@ -9579,7 +9580,7 @@ function edTextToHtml(t) {
 }
 function chatEditPrep(a) {
   if (!openId || !edCan()) return [];
-  return (Array.isArray(a.edits) ? a.edits : []).slice(0, 8).map(e => ({ op: ['after', 'before', 'replace', 'append'].includes(e && e.op) ? e.op : 'after', find: String((e && e.find) || '').slice(0, 200), text: String((e && e.text) || '').slice(0, 6000) }))
+  return (Array.isArray(a.edits) ? a.edits : []).slice(0, 8).map(e => ({ op: ['after', 'before', 'replace', 'append', 'fill'].includes(e && e.op) ? e.op : 'after', find: String((e && e.find) || '').slice(0, 200), text: String((e && e.text) || '').slice(0, 6000) }))
     .filter(e => e.text.trim() && (e.op === 'append' || edFindBlock(e.find)));
 }
 function chatEditApply(eds) {
@@ -9589,6 +9590,13 @@ function chatEditApply(eds) {
     const w = document.createElement('div'); w.innerHTML = edTextToHtml(e.text); let nodes = [...w.childNodes]; if (!nodes.length) continue;
     if (e.op === 'append') { ed.append(...nodes); added.push(...nodes); continue; }
     let blk = edFindBlock(e.find); if (!blk) continue;
+    // (30.11.2026, עמית) השלמה בתוך השורה עצמה – ההשלמה נכנסת בסוף השורה, בתוך <span> שמהבהב
+    if (e.op === 'fill') {
+      const sp = document.createElement('span'); const inl = nodes.length === 1 && /^(P|H\d)$/.test(nodes[0].nodeName) ? [...nodes[0].childNodes] : nodes.flatMap(n => /^(P|H\d|LI)$/.test(n.nodeName) ? [...n.childNodes, document.createTextNode(' ')] : [n]);
+      sp.append(...inl); blk.querySelectorAll(':scope > br:last-child').forEach(b => b.remove());
+      const tx = blk.textContent; if (tx && !/\s$/.test(tx)) blk.append(' ');
+      blk.append(sp); added.push(sp); continue;
+    }
     if (blk.tagName === 'LI' && e.op !== 'replace' && nodes.every(n => n.nodeName === 'P')) nodes = nodes.map(n => { const li = document.createElement('li'); li.append(...n.childNodes); return li; });
     else if (blk.tagName === 'LI' && e.op !== 'replace' && nodes.length === 1 && /^(UL|OL)$/.test(nodes[0].nodeName)) nodes = [...nodes[0].children];
     else if (/^(LI|TD|TH)$/.test(blk.tagName) && e.op !== 'replace') blk = blk.closest('ul,ol,table') || blk;
@@ -9655,7 +9663,7 @@ function chatEditCard(eds) {
   const list = document.createElement('div'); list.className = 'ce-list';
   eds.forEach(e => {
     const it = document.createElement('div'); it.className = 'ce-item';
-    const where = document.createElement('small'); where.dir = 'auto'; where.textContent = e.op === 'append' ? 'בסוף המחברת:' : `${e.op === 'replace' ? 'במקום' : e.op === 'before' ? 'לפני' : 'אחרי'} "${e.find.slice(0, 60)}":`;
+    const where = document.createElement('small'); where.dir = 'auto'; where.textContent = e.op === 'append' ? 'בסוף המחברת:' : e.op === 'fill' ? `להשלים בשורה "${e.find.slice(0, 60)}":` : `${e.op === 'replace' ? 'במקום' : e.op === 'before' ? 'לפני' : 'אחרי'} "${e.find.slice(0, 60)}":`;
     const what = document.createElement('div'); what.className = 'ce-new'; what.innerHTML = edTextToHtml(e.text);
     it.append(where, what); list.appendChild(it);
   });
