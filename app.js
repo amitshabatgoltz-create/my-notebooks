@@ -578,6 +578,7 @@ function openNotebook(id) {
   $('aiMath').closest('.ai-strip').classList.toggle('math-on', isMathNb(n) && edCan());
   // (30.11.2026, עמית) נכנסים למחברת – גוללים לבד למטה, לסוף מה שכתוב, כדי להמשיך לכתוב (לא במצגות)
   edHist.id = null; setTimeout(edHistSnap, 50);   // נקודת התחלה לביטול
+  setTimeout(lineSnap, 30); setTimeout(lineSnap, 600);
   if (!isPres(n)) nbScrollSoon(id);
 }
 // כמה ניסיונות (תמונות וטבלאות נטענות ומשנות את הגובה), ועוצרים ברגע שהמשתמש גלל או לחץ בעצמו
@@ -757,8 +758,25 @@ $('editor').addEventListener('keydown', e => {
   if (k === 'KeyZ' && !e.shiftKey) { e.preventDefault(); edHistGo(-1); }
   else if (k === 'KeyY' || (k === 'KeyZ' && e.shiftKey)) { e.preventDefault(); edHistGo(1); }
 }, true);
+// (1.12.2026, עמית) מחברת עם קווים: כל שורה יושבת בדיוק על קו. ניקוד, תמונות, טבלאות ותיבות משנים גובה –
+// לכן מזיזים כל בלוק (margin-top זמני, clean מוחק) כך שיתחיל בדיוק בתחילת שורה
+let lsT = 0;
+const lineSnapSoon = () => { clearTimeout(lsT); lsT = setTimeout(lineSnap, 120); };
+function lineSnap() {
+  const ed = $('editor'), pg = ed && ed.closest('.page'); if (!pg || pg.dataset.bg !== 'lines' || ed.dataset.layout || $('notebook').classList.contains('hidden')) return;
+  const lh = parseFloat(getComputedStyle(pg).getPropertyValue('--lh')); if (!(lh > 10)) return;
+  ed.querySelectorAll(':scope > [data-ls]').forEach(el => { el.style.marginTop = ''; el.removeAttribute('data-ls'); });
+  const top0 = ed.getBoundingClientRect().top + ed.clientTop;
+  for (const el of ed.children) {
+    if (el.classList.contains('pg-sheets') || el.classList.contains('blk-h')) continue;
+    const t = el.getBoundingClientRect().top - top0, off = ((t % lh) + lh) % lh;
+    if (off > 0.6 && lh - off > 0.6) { const mt = parseFloat(getComputedStyle(el).marginTop) || 0; el.style.marginTop = (mt + lh - off) + 'px'; el.setAttribute('data-ls', ''); }
+  }
+}
+addEventListener('resize', lineSnapSoon);
+$('editor').addEventListener('load', lineSnapSoon, true);   // תמונה שנטענה משנה גובה
 function markDirty() {
-  edHistSoon();
+  lineSnapSoon(); edHistSoon();
   if (curLayout() === 'slides') slideFix();
   if (!dirty) dirtySince = Date.now();
   dirty = true; setSave('שומר...', 'busy'); clearTimeout(saveTimer);
