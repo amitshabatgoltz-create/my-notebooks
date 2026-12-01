@@ -4354,3 +4354,9 @@ html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!import
 svg:has(> use[href="#i-lumix"]){background:url(lumix.png) center/contain no-repeat}
 svg > use[href="#i-lumix"]{display:none}
 #home .home-grid>#homeClass{grid-column:1/-1;margin:0}
+/* כרטיסים מעל הכפתורים במסך הבית (1.12.2026) */
+#hcTop{margin:0 0 14px}
+#hcTop:empty{display:none}
+#home.hc-editing #hcTop:empty{display:block;min-height:46px;border:2px dashed color-mix(in srgb,var(--accent) 40%,transparent);border-radius:16px;margin-bottom:12px}
+#home.hc-editing #hcTop:empty::after{content:"אפשר לגרור לכאן כרטיס";display:grid;place-items:center;height:42px;color:var(--muted);font-size:13.5px}
+#hcTop>*{grid-column:1/-1}
