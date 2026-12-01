@@ -4346,7 +4346,7 @@ html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!import
 .gift-t{font-size:22px;font-weight:800}
 .gift-n{display:inline-flex;align-items:center;gap:6px;font-size:18px;font-weight:800;color:#2563EB}
 .gift-n svg{width:24px;height:24px}
-.gift-go{margin-top:6px;font-family:'Amatic SC',sans-serif;font-weight:700;font-size:26px;color:var(--muted)}
+.gift-go{margin-top:8px;padding:8px 16px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:15px;font-weight:700}
 @keyframes giftWob{0%,100%{transform:rotate(0)}20%{transform:rotate(-5deg)}40%{transform:rotate(5deg)}60%{transform:rotate(-3deg)}80%{transform:rotate(2deg)}}
 @keyframes giftOpen{to{transform:scale(1.25);opacity:0}}
 @media (prefers-reduced-motion:reduce){.gift-art{animation:none}}
