@@ -3888,6 +3888,10 @@ html[data-theme="dark"] .adm-d.up{color:#5fd68e}
 @keyframes admFlash{0%,40%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:var(--shadow)}}
 .adm-kpis2{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:700px){.adm-kpis2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.adm-kpis2>:last-child:nth-child(3n+1){grid-column:1/-1}
+@media (max-width:700px){.adm-kpis2>:last-child:nth-child(3n+1){grid-column:auto}.adm-kpis2>:last-child:nth-child(2n+1){grid-column:1/-1}}
+.adm-kt{margin-top:6px;padding:6px 10px;border-radius:10px;font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--accent,#4f6bed) 10%,transparent)}
+.adm-kt b{font-weight:800;font-variant-numeric:tabular-nums}
 .adm-dash-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.adm-two{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (max-width:900px){.adm-dash-grid,.adm-two{grid-template-columns:minmax(0,1fr)}}
 #admBody .card,.adm-pane{min-width:0}
