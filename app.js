@@ -577,6 +577,7 @@ function openNotebook(id) {
   $('aiMath').classList.toggle('hidden', !isMathNb(n) || !edCan());
   $('aiMath').closest('.ai-strip').classList.toggle('math-on', isMathNb(n) && edCan());
   // (30.11.2026, עמית) נכנסים למחברת – גוללים לבד למטה, לסוף מה שכתוב, כדי להמשיך לכתוב (לא במצגות)
+  edHist.id = null; setTimeout(edHistSnap, 50);   // נקודת התחלה לביטול
   if (!isPres(n)) nbScrollSoon(id);
 }
 // כמה ניסיונות (תמונות וטבלאות נטענות ומשנות את הגובה), ועוצרים ברגע שהמשתמש גלל או לחץ בעצמו
@@ -720,7 +721,44 @@ $('delBtn').onclick = () => {
 
 /* ================= שמירה אוטומטית ================= */
 let dirtySince = 0;
+// ===== ביטול / ביצוע שוב משלנו (1.12.2026, עמית) =====
+// הביטול של הדפדפן נשבר אחרי כל שינוי שהאתר עושה בעצמו (תיבות, כותרות, העוזר...). לכן שומרים תמונות של המחברת:
+// כל שינוי (אחרי 400ms שקט) = נקודה חדשה, עד 120. Ctrl+Z / Ctrl+Y וכפתורי הסרגל עוברים ביניהן, והסמן חוזר למקום.
+const edHist = { id: null, list: [], i: -1, t: 0, restoring: false };
+const edCaretOff = () => { const ed = $('editor'), s = getSelection(); if (!s.rangeCount || !ed.contains(s.anchorNode)) return -1; const r = document.createRange(); r.selectNodeContents(ed); try { r.setEnd(s.anchorNode, s.anchorOffset); } catch { return -1; } return r.toString().length; };
+function edHistSnap() {
+  clearTimeout(edHist.t); edHist.t = 0;
+  if (edHist.restoring || !openId) return;
+  const html = $('editor').innerHTML;
+  if (edHist.id !== openId) { edHist.id = openId; edHist.list = []; edHist.i = -1; }
+  if (edHist.list[edHist.i] && edHist.list[edHist.i].html === html) { edHist.list[edHist.i].c = edCaretOff(); return; }
+  edHist.list = edHist.list.slice(0, edHist.i + 1); edHist.list.push({ html, c: edCaretOff() });
+  if (edHist.list.length > 120) edHist.list.shift();
+  edHist.i = edHist.list.length - 1;
+}
+const edHistSoon = () => { if (edHist.restoring) return; clearTimeout(edHist.t); edHist.t = setTimeout(edHistSnap, 400); };
+function edHistGo(step) {
+  if (!openId || !edCan()) return;
+  if (edHist.t) edHistSnap();                                  // מה שהקלדת עכשיו נכנס קודם
+  if (edHist.id !== openId) return;
+  const j = edHist.i + step; if (j < 0 || j >= edHist.list.length) { toast(step < 0 ? 'אין עוד מה לבטל' : 'אין מה להחזיר'); return; }
+  edHist.i = j; const st = edHist.list[j], ed = $('editor');
+  edHist.restoring = true;
+  ed.innerHTML = st.html;
+  try { loadImages(ed); renderFiles(ed); renderCanvases(ed); applyBoxSizes(ed); } catch {}
+  // הסמן חוזר לאותו מקום (לפי מספר האותיות מההתחלה)
+  if (st.c >= 0) { const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n, left = st.c, last = null; while ((n = w.nextNode())) { last = n; if (left <= n.length) break; left -= n.length; }
+    const tn = n || last; if (tn) { try { ed.focus({ preventScroll: true }); const r = document.createRange(); r.setStart(tn, Math.min(left, tn.length)); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } catch {} } }
+  markDirty(); edHist.restoring = false;
+}
+$('editor').addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.code;
+  if (k === 'KeyZ' && !e.shiftKey) { e.preventDefault(); edHistGo(-1); }
+  else if (k === 'KeyY' || (k === 'KeyZ' && e.shiftKey)) { e.preventDefault(); edHistGo(1); }
+}, true);
 function markDirty() {
+  edHistSoon();
   if (curLayout() === 'slides') slideFix();
   if (!dirty) dirtySince = Date.now();
   dirty = true; setSave('שומר...', 'busy'); clearTimeout(saveTimer);
@@ -951,6 +989,7 @@ tb.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !b.dataset.cmd) return;
   const c = b.dataset.cmd;
   if (['h1','h2','h3','p'].includes(c)) { setBlock(c); markDirty(); return; }
+  if (c === 'undo' || c === 'redo') { edHistGo(c === 'undo' ? -1 : 1); return; }
   restoreSelection();
   if (c === 'ul') { const L0 = caretList(); if (L0 && L0.hasAttribute('data-check')) { L0.removeAttribute('data-check'); L0.querySelectorAll('li[data-done]').forEach(x => x.removeAttribute('data-done')); } else document.execCommand('insertUnorderedList'); }
   else if (c === 'check') toggleChecklist();
