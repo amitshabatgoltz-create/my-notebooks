@@ -11362,11 +11362,35 @@ function walletPaint(prev) {
   b.classList.remove('hidden');
   const now = wallet.bal || 0, was = prev ? prev.bal || 0 : now, got = now - was;
   if (got > 0) {
-    const t = (wallet.log && wallet.log[0] && wallet.log[0].t) || '';
-    chalkBurst(got, EARN_TX[t] || '', t === 'quest' || t === 'big' || t === 'friend', was, now);
+    const t = (wallet.log && wallet.log[0] && wallet.log[0].t) || '', gm = t === 'gift' && wallet.log[0].m;
+    chalkBurst(got, gm ? 'מתנה מ' + gm : (EARN_TX[t] || ''), t === 'quest' || t === 'big' || t === 'friend', was, now);
     track('chalk_earn', { n: got, t });
   } else $('chalkN').textContent = now.toLocaleString('he-IL');
-  earnTagsPaint();
+  earnTagsPaint(); giftPaint();
+}
+// (1.12.2026, עמית) מתנה שמחכה: קופסה באמצע המסך, "לחץ כדי לקבל" → השרת (giftClaim) מוסיף את הלומיקס
+let giftCall = null, giftBusy = false;
+function giftPaint() {
+  const g = wallet && Array.isArray(wallet.gifts) && wallet.gifts[0];
+  let w = document.querySelector('.gift-wrap');
+  if (!g) { w?.remove(); return; }
+  if (w && w.dataset.id === g.id) return;
+  w?.remove(); w = document.createElement('div'); w.className = 'gift-wrap'; w.dataset.id = g.id;
+  w.innerHTML = `<div class="gift-card" role="dialog" aria-label="מתנה"><div class="gift-art">${chestArt()}</div>
+    <b class="gift-t">מתנה מ${esc(String(g.from || 'חבר'))}!</b><span class="gift-n"><svg aria-hidden="true"><use href="#i-lumix"/></svg>${Math.round(+g.a || 0)} לומיקס</span>
+    <button type="button" class="btn btn-primary gift-go">לחץ כדי לקבל</button></div>`;
+  document.body.appendChild(w); track('gift_show', {});
+  w.querySelector('.gift-go').onclick = async ev => {
+    if (giftBusy) return; giftBusy = true; const b = ev.currentTarget; b.disabled = true; b.textContent = 'פותח...';
+    w.querySelector('.gift-card').classList.add('open');
+    try {
+      if (!giftCall) giftCall = httpsCallable(getFunctions(fb, 'europe-west1'), 'giftClaim', { timeout: 20000 });
+      await appCheckReady.catch(() => {}); await giftCall({ id: g.id });
+      track('gift_claim', { a: g.a }); window.Motion?.confetti?.();
+      setTimeout(() => w.remove(), 500);
+    } catch (e) { console.warn('gift', e); b.disabled = false; b.textContent = 'לחץ כדי לקבל'; toast('לא הצלחתי לפתוח, נסה שוב'); w.querySelector('.gift-card').classList.remove('open'); }
+    giftBusy = false;
+  };
 }
 // רגע של פרס: "+N" גדול באמצע המסך, לומיקס קטנים עפים אל המונה למעלה, והמספר עולה (עמית: ההודעה הקטנה הייתה מכוערת)
 function chalkBurst(got, why, big, from, to) {

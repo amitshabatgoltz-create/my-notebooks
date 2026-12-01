@@ -620,6 +620,20 @@ exports.questDone = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async
     return { got: r.got };
   });
 });
+// (1.12.2026, עמית) מתנה שמחכה: בעל האתר שם ב-wallet.gifts [{id, a, from}] (דרך Firebase), והילד לוחץ "לקבל" באתר
+exports.giftClaim = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async req => {
+  const uid = req.auth && req.auth.uid; if (!uid) throw new HttpsError('unauthenticated', 'login');
+  const id = String((req.data || {}).id || '').slice(0, 40); if (!id) throw new HttpsError('invalid-argument', 'id');
+  const ref = db.doc(`wallet/${uid}`);
+  return db.runTransaction(async tx => {
+    const sn = await tx.get(ref); const w = sn.exists ? sn.data() : {};
+    const gs = Array.isArray(w.gifts) ? w.gifts : [], g = gs.find(x => x && x.id === id);
+    if (!g) return { got: 0 };
+    const a = Math.max(0, Math.min(500, Math.round(+g.a || 0)));
+    tx.set(ref, { ...w, gifts: gs.filter(x => x !== g), bal: (w.bal || 0) + a, total: (w.total || 0) + a, log: [{ t: 'gift', a, at: Date.now(), m: String(g.from || '').slice(0, 30) }, ...(w.log || [])].slice(0, 20) });
+    return { got: a };
+  });
+});
 // חבר שהצטרף דרך הקישור שלך = 30 גירים
 // (24.11.2026) כל חבר = 20 גירים, עד 10 חברים בחודש (נגד חשבונות מזויפים). fm = {m: 'YYYY-MM', n}
 exports.chalkFriend = onDocumentCreated({ document: 'refs/{ref}/joined/{uid}', region: 'europe-west1', retry: false }, async ev => {
