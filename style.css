@@ -4342,11 +4342,11 @@ html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!import
 /* מתנה שלוחצים כדי לקבל (1.12.2026) */
 .gift-wrap{position:fixed;inset:0;z-index:220;display:grid;place-items:center;background:rgba(15,15,35,.45);backdrop-filter:blur(3px);animation:fade .25s var(--ease)}
 .gift-card{width:min(340px,calc(100vw - 32px));padding:22px 20px 20px;border-radius:26px;background:var(--surface);box-shadow:0 30px 70px -20px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;animation:aiIn .4s var(--ease) both}
-.gift-art.chest.chest{margin:30px auto 8px;cursor:default}
+.gift-art.chest.chest{margin:30px auto 8px;cursor:pointer}
 .gift-t{font-size:22px;font-weight:800}
 .gift-n{display:inline-flex;align-items:center;gap:6px;font-size:18px;font-weight:800;color:#2563EB}
 .gift-n svg{width:24px;height:24px}
-.gift-go{margin-top:6px;padding:12px 26px;font-size:16px}
+.gift-go{margin-top:6px;font-family:'Amatic SC',sans-serif;font-weight:700;font-size:26px;color:var(--muted)}
 @keyframes giftWob{0%,100%{transform:rotate(0)}20%{transform:rotate(-5deg)}40%{transform:rotate(5deg)}60%{transform:rotate(-3deg)}80%{transform:rotate(2deg)}}
 @keyframes giftOpen{to{transform:scale(1.25);opacity:0}}
 @media (prefers-reduced-motion:reduce){.gift-art{animation:none}}
