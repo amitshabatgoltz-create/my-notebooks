@@ -584,8 +584,10 @@ function openNotebook(id) {
 // כמה ניסיונות (תמונות וטבלאות נטענות ומשנות את הגובה), ועוצרים ברגע שהמשתמש גלל או לחץ בעצמו
 let nbEndUser = 0;
 ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { nbEndUser = Date.now(); }, { passive: true, capture: true }));
+if (location.hostname === 'localhost') window.__nbOpenTest = html => { notebooks.push({ id: 'tst', title: 'בדיקה', html }); $('login').classList.add('hidden'); $('app').classList.remove('hidden'); openNotebook('tst'); };   // רק לבדיקה מקומית
 function nbScrollSoon(id) {
-  const t0 = Date.now();
+  const t0 = Date.now() + 1;
+  nbScrollEnd(id, false);   // מיד – באותו רגע שהמחברת מופיעה, בלי לראות את ההתחלה קודם
   [60, 400, 1000, 1800].forEach((ms, k) => setTimeout(() => { if (openId === id && nbEndUser < t0) nbScrollEnd(id, k === 0); }, ms));
 }
 function nbScrollEnd(id, first) {
