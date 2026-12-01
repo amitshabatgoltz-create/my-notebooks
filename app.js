@@ -4952,7 +4952,7 @@ function pushPopSoon(left = 10) {
       d.classList.add('welcome-dlg', 'push-dlg');
       d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-bell"/></svg></div><h3>תזכורת קטנה לפני מבחנים</h3>
         <p>רוצה להישאר תמיד מעודכן לגבי המבחנים הקרובים?</p>
-        <p class="muted-s">אפשר לקבל התראה קטנה${matchMedia('(pointer: coarse)').matches ? ' בטלפון' : ''} יומיים לפני, יום לפני ובסופ״ש שלפני. וגם על שיעורי בית למחר.</p>`;
+        <p class="muted-s">אפשר לקבל התראה קטנה${matchMedia('(pointer: coarse)').matches ? ' בטלפון' : ''} יומיים לפני ובסופ״ש שלפני. וגם על שיעורי בית למחר.</p>`;
       const row = document.createElement('div'); row.className = 'row wl-end';
       const go = document.createElement('button'); go.className = 'btn btn-primary wl-go'; go.textContent = 'כן, אשמח';
       go.onclick = () => { closeDialog(); pushEnable('pop'); };
@@ -10898,7 +10898,7 @@ let newsAi = null;   // כמה פעמים השתמש בכל כלי AI (stats/{ui
 const newsUsed = k => !!(newsAi && newsAi[k]);
 const NEWS = [
   { id: 'push', ic: 'bell', t: 'חדש: תזכורת קטנה לפני מבחנים',
-    x: 'רוצה להישאר תמיד מעודכן לגבי המבחנים הקרובים? אפשר לקבל התראה קטנה יומיים לפני ויום לפני מבחן. וגם על שיעורי בית למחר.',
+    x: 'רוצה להישאר תמיד מעודכן לגבי המבחנים הקרובים? אפשר לקבל התראה קטנה יומיים לפני מבחן. וגם על שיעורי בית למחר.',
     go: 'כן, אשמח', ok: () => PUSH_OK && Notification.permission === 'default' && Date.now() - ((schLs('pushPop') || {}).t || 0) > 3 * 864e5,
     used: () => pushOn(), run: () => pushEnable('news') },
   { id: 'pwa', ic: 'home', t: 'המחברות שלי – כאפליקציה בטלפון',
