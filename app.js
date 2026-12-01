@@ -10832,7 +10832,7 @@ function admDash(c, list) {
   return `<div class="adm-kpis adm-kpis2">
       ${admKpi(w, 'פעילים השבוע', admDelta(w, c.wauP.length), `${admRange(c.w0)} · שבוע שעבר (${admRange(c.w1)}): ${c.wauP.length}`)}
       ${admKpi(todayN, 'נכנסו היום', admDelta(todayN, lastWk), `באותו יום בשבוע שעבר עד ${hm}: ${lastWk}`)}
-      ${admKpi(c.new0.length, 'הצטרפו השבוע', admDelta(c.new0.length, c.new1.length), `${admRange(c.w0)} · שבוע שעבר: ${c.new1.length}`, `היום עד ${hm}: <b>${newToday}</b> ${newToday === 1 ? 'הצטרף' : 'הצטרפו'}`)}
+      ${admKpi(c.new0.length, 'הצטרפו השבוע', admDelta(c.new0.length, c.new1.length), `${admRange(c.w0)} · שבוע שעבר: ${c.new1.length}`, `היום עד ${hm}: <b>${newToday}</b> ${newToday === 1 ? 'הצטרף' : 'הצטרפו'} מתוך <b>${list.length}</b> רשומים בסך הכל`)}
       ${admKpi(fmtMinS(Math.round(c.min0)), 'זמן באתר השבוע (כולם יחד)', admDelta(Math.round(c.min0), Math.round(c.min1)), `${admRange(c.w0)} · שבוע שעבר: ${fmtMinS(Math.round(c.min1))}`, `היום עד ${hm}: <b>${fmtMinS(minToday)}</b>`)}
       ${admKpi(fmtMinS(mpu), 'זמן לכל פעיל בשבוע', admDelta(mpu, mpuP), `שבוע שעבר: ${fmtMinS(mpuP)}`)}
       ${admKpi(ai, 'שימושים בכלי AI השבוע', admDelta(ai, aiP), `שבוע שעבר: ${aiP}`)}
