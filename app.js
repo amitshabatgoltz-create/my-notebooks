@@ -4446,11 +4446,13 @@ function cvBar(o) {
   const btn = (a, label, on, title) => `<button data-a="${a}" class="${on ? 'on' : ''}" title="${title || ''}">${label}</button>`;
   const dots = (a, list, cur) => list.map(c => `<button data-a="${a}" data-v="${c}" class="dot${c === cur ? ' on' : ''}" style="${c === 'none' ? '' : 'background:' + c}" title="${c === 'none' ? 'בלי רקע' : ''}">${c === 'none' ? '⌀' : ''}</button>`).join('');
   let h = '';
-  if (!it) h = btn('addH1', '<b>הוסף כותרת</b>') + btn('addH2', 'הוסף כותרת משנה') + btn('addBody', '<small>הוסף גוף טקסט</small>') + '<i></i>' + btn('addLine', '＋ קו') + '<i></i>' + btn('delCv', 'מחיקת הלוח');
+  const isMap = o.items.some(k => k.t === 'k');
+  if (!it && isMap) h = btn('addIdea', '<b>＋ רעיון</b>', 0, 'עוד תיבה מחוברת לנושא') + btn('addBody', '<small>טקסט חופשי</small>') + '<i></i>' + btn('delCv', 'מחיקת המפה');
+  else if (!it) h = btn('addH1', '<b>הוסף כותרת</b>') + btn('addH2', 'הוסף כותרת משנה') + btn('addBody', '<small>הוסף גוף טקסט</small>') + '<i></i>' + btn('addLine', '＋ קו') + '<i></i>' + btn('delCv', 'מחיקת הלוח');
   else if (it.lk) h = '<span class="lbl">הפריט נעול. לחץ על המנעול כדי לערוך אותו.</span>';
   else if (it.t === 'x') h = `<select data-a="font" title="גופן">${Object.entries(FONTS).map(([k, v]) => `<option value="${k}"${k === it.f ? ' selected' : ''} style="font-family:${v[0]}">${v[1]}</option>`).join('')}</select>` + '<i></i>'
     + btn('sDown', '−', 0, 'הקטנת גופן') + `<input data-a="size" type="number" min="8" max="120" value="${Math.round(it.s)}" title="גודל גופן">` + btn('sUp', '+', 0, 'הגדלת גופן') + '<i></i>'
-    + btn('branch', '＋ ענף', 0, 'עוד תיבה מחוברת בקו (מפת מושגים)') + '<i></i>' + btn('bold', '<b>B</b>', it.b, 'מודגש') + btn('align', `<svg><use href="#i-al-${{ right: 'r', center: 'c', left: 'l' }[it.a]}"/></svg>`, 0, 'יישור (ימין / שמאל / מרכז)') + '<i></i>'
+    + btn('branch', '＋ ענף', 0, 'עוד תיבה מחוברת בקו (מפת מושגים)') + (isMap ? btn('del', 'הסרה', 0, 'מוחק את התיבה והקווים שלה') : '') + '<i></i>' + btn('bold', '<b>B</b>', it.b, 'מודגש') + btn('align', `<svg><use href="#i-al-${{ right: 'r', center: 'c', left: 'l' }[it.a]}"/></svg>`, 0, 'יישור (ימין / שמאל / מרכז)') + '<i></i>'
     + dots('color', TEXT_COLORS, it.c) + '<i></i><span class="lbl">רקע</span>' + dots('bg', TEXT_BGS, it.bg) + (it.rot ? '<i></i>' + btn('rot0', '⟲', 0, 'ביטול סיבוב') : '');
   else h = btn('wDown', '−', 0, 'דק יותר') + `<span class="v">${it.w}</span>` + btn('wUp', '+', 0, 'עבה יותר') + '<i></i>' + dots('lcolor', LINE_COLORS, it.c) + '<i></i>' + btn('dash', 'מקווקו', it.d) + btn('arrow', 'חץ', it.r);
   bar.innerHTML = h; return bar;
@@ -4619,6 +4621,7 @@ $('editor').addEventListener('click', e => {
   if (a === 'addH2') return addItem('x', 'h2');
   if (a === 'addBody') return addItem('x', 'body');
   if (a === 'addLine') return addItem('l');
+  if (a === 'addIdea') { const c0 = o.items.findIndex(x => x.t === 'x'); if (c0 > -1) cvBranch(el, o, c0); return; }
   if (a === 'delCv') { selCv = null; el.remove(); markDirty(); return; }
   if (!it) return;
   if (a === 'lock') { it.lk = !it.lk; cvSave(el, o); drawCv(el); return; }
@@ -4646,7 +4649,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { selectCv(null); return; }
   if (!it) return;
   if (it.lk) return;
-  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); o.items.splice(selIdx, 1); cvSave(selCv, o); selectCv(selCv, -1); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); cvDelItem(o, selIdx); cvSave(selCv, o); selectCv(selCv, -1); return; }
   const step = e.shiftKey ? 10 : 1, mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
   if (mv) { e.preventDefault(); if (it.t === 'x') { it.x += mv[0]; it.y += mv[1]; } else { it.x1 += mv[0]; it.x2 += mv[0]; it.y1 += mv[1]; it.y2 += mv[1]; } cvSave(selCv, o); drawCv(selCv); }
   if (it.t === 'x' && e.key === 'Enter') { e.preventDefault(); startEdit(selCv, selIdx); }
