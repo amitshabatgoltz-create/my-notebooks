@@ -10369,7 +10369,7 @@ const SITE_AI_DAY = 500;
 // מה קונים בחנות (26.11.2026) – מ-shopStats/all שהשרת סופר. רק מספרים, בלי שמות
 function admShop(st) {
   const n = (st && st.n) || {}, lx = (st && st.lx) || {}, by = (st && st.buyers) || {}, days = (st && st.days) || {}, td = usageDay();
-  const week = id => Object.entries(days).filter(([d]) => +d > td - 7).reduce((s, [, v]) => s + ((v && v[id]) || 0), 0);
+  const week = id => Object.entries(days).filter(([d]) => +d >= td - 7 && +d < td).reduce((s, [, v]) => s + ((v && v[id]) || 0), 0);
   const rows = SHOP.filter(x => x.g !== 'skin' || n[x.id]).map(x => ({ x, n: n[x.id] || 0, lx: lx[x.id] || 0, w: week(x.id), p: Object.keys(by[x.id] || {}).length })).sort((a, b) => b.n - a.n || a.x.p - b.x.p);
   const tot = rows.reduce((s, r) => s + r.n, 0), max = Math.max(1, ...rows.map(r => r.n));
   return `<div class="card adm-shop"><h3>מה קונים בחנות</h3><p class="muted-s">${tot ? `${tot} קניות, ${rows.reduce((s, r) => s + r.lx, 0)} לומיקס. בלי הקניות שלך.` : 'עוד אף אחד לא קנה כלום (בלי הקניות שלך). מתחיל לספור מ-26.11.2026.'}</p>
@@ -10529,7 +10529,7 @@ function admSchools(list) {
   // (29.11.2026, עמית) לשונית משלה: כמה מילאו, לפי שכבה, לפי בית ספר וכיתה, ומי עוד לא מילא
   const now = Date.now(), wk = 7 * 864e5;
   const okSch = u => u.sch && u.sch.n && +u.sch.c, has = list.filter(okSch), no = list.filter(u => !okSch(u)).sort((a, b) => (b.last || 0) - (a.last || 0));
-  const noAct = no.filter(u => u.last && now - u.last < wk).length, pct = list.length ? Math.round(has.length / list.length * 100) : 0;
+  const noAct = no.filter(u => admOnAny(u, admKeys(7, 1))).length, pct = list.length ? Math.round(has.length / list.length * 100) : 0;
   const by = {}, gr = {};
   has.forEach(u => {
     const id = u.sch.c ? 'c' + u.sch.c : 'n' + schNorm(u.sch.n); const s = by[id] || (by[id] = { n: u.sch.n, t: u.sch.t || '', users: 0, cls: {} });
@@ -10576,7 +10576,8 @@ async function admFeat(list, brought) {
 const SRC_NAMES = { tt: 'טיקטוק', ig: 'אינסטגרם', yt: 'יוטיוב', wa: 'וואטסאפ' };
 function admSources(list) {
   const now = Date.now(), wk = 7 * 864e5;
-  const g = {}; list.forEach(u => { const k = u.src ? 's:' + u.src : u.ref ? 'ref' : 'other'; const x = g[k] || (g[k] = { n: 0, wk: 0, act: 0, nb: 0 }); x.n++; if (u.first && now - u.first < wk) x.wk++; if (u.last && now - u.last < wk) x.act++; if (u.nb) x.nb++; });
+  const w = admKeys(7, 1);   // השבוע = 7 הימים השלמים האחרונים (כמו בכל הניהול)
+  const g = {}; list.forEach(u => { const k = u.src ? 's:' + u.src : u.ref ? 'ref' : 'other'; const x = g[k] || (g[k] = { n: 0, wk: 0, act: 0, nb: 0 }); x.n++; if (w.includes(admFirstKey(u))) x.wk++; if (admOnAny(u, w)) x.act++; if (u.nb) x.nb++; });
   const name = k => k === 'ref' ? 'דרך קישור של חבר' : k === 'other' ? 'אחר (בלי קישור מיוחד)' : 'מ' + (SRC_NAMES[k.slice(2)] || k.slice(2));
   const keys = Object.keys(g).sort((a, b) => (a === 'other') - (b === 'other') || g[b].n - g[a].n);
   if (!g['s:tt']) keys.unshift('s:tt');
