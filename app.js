@@ -4641,6 +4641,13 @@ function insertBox(color, afterBox) {
   if (!box.nextElementSibling) { const after = document.createElement('p'); after.appendChild(document.createElement('br')); box.after(after); }
   placeCaret(box.querySelector('p') || box); markDirty();
 }
+function boxSide(box) {
+  box.setAttribute('data-w', '48'); box.removeAttribute('data-x');
+  const nb = document.createElement('div'); nb.setAttribute('data-box', box.getAttribute('data-box') || 'yellow'); nb.setAttribute('data-w', '48');
+  const p = document.createElement('p'); p.appendChild(document.createElement('br')); nb.appendChild(p);
+  box.after(nb); if (!nb.nextElementSibling) { const after = document.createElement('p'); after.appendChild(document.createElement('br')); nb.after(after); }
+  applyBoxSizes($('editor')); placeCaret(p); markDirty(); track('box_side', {});
+}
 function boxDialog(newAfter) {
   restoreSelection();
   const box = newAfter ? null : caretBox();
@@ -4672,7 +4679,9 @@ $('boxBtn').addEventListener('click', () => {
     d.innerHTML = '<h3>תיבת טקסט</h3><p>מה להוסיף?</p>';
     const g = document.createElement('div'); g.className = 'kind-pick';
     g.innerHTML = '<button data-k="h1"><b style="font-size:22px">הוסף כותרת</b></button><button data-k="h2"><b style="font-size:17px">הוסף כותרת משנה</b></button><button data-k="body"><b style="font-weight:500">הוסף גוף טקסט</b><span>טקסט חופשי שמזיזים לכל מקום, מגדילים ומסובבים</span></button><button data-k="box"><b>מסגרת צבעונית חדשה</b><span>מסגרת בתוך הטקסט להדגשת משהו חשוב</span></button>' + (inBox ? '<button data-k="edit"><b>עריכת המסגרת שאתה נמצא בה</b><span>צבע אחר, הוצאת הטקסט או מחיקה</span></button>' : '');
-    g.onclick = ev => { const b = ev.target.closest('button'); if (!b) return; closeDialog(); if (b.dataset.k === 'edit') boxDialog(); else if (b.dataset.k === 'box') boxDialog(inBox || undefined); else { if (inBox) { const s2 = getSelection(); const q = document.createElement('p'); q.appendChild(document.createElement('br')); inBox.after(q); const r2 = document.createRange(); r2.setStart(q, 0); s2.removeAllRanges(); s2.addRange(r2); savedRange = r2.cloneRange(); } addItem('x', b.dataset.k); } };
+    // (1.12.2026, עמית) בתוך תיבה: תיבה נוספת ליד – שתיהן חצי-חצי באותה שורה
+    if (inBox) g.insertAdjacentHTML('afterbegin', '<button data-k="side"><b>תיבה נוספת ליד</b><span>שתי תיבות חצי-חצי באותה שורה</span></button>');
+    g.onclick = ev => { const b = ev.target.closest('button'); if (!b) return; closeDialog(); if (b.dataset.k === 'side' && inBox) { boxSide(inBox); return; } if (b.dataset.k === 'edit') boxDialog(); else if (b.dataset.k === 'box') boxDialog(inBox || undefined); else { if (inBox) { const s2 = getSelection(); const q = document.createElement('p'); q.appendChild(document.createElement('br')); inBox.after(q); const r2 = document.createRange(); r2.setStart(q, 0); s2.removeAllRanges(); s2.addRange(r2); savedRange = r2.cloneRange(); } addItem('x', b.dataset.k); } };
     const c = document.createElement('button'); c.className = 'btn btn-ghost'; c.textContent = 'ביטול'; c.onclick = closeDialog;
     d.append(g, c);
   });
