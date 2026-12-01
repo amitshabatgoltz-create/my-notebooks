@@ -3096,7 +3096,10 @@ function homeCustomApply() {
   });
   // (1.12.2026, עמית) כרטיסים אפשר לשים גם למעלה – מעל הכפתורים (s.top = מה שלמעלה)
   const tilesEl = document.querySelector('#home .tiles'); let topBox = $('hcTop');
-  if (!topBox && tilesEl) { topBox = document.createElement('div'); topBox.id = 'hcTop'; topBox.className = 'home-grid hc-top'; tilesEl.before(topBox); }
+  if (!topBox && tilesEl) { topBox = document.createElement('div'); topBox.id = 'hcTop'; topBox.className = 'home-grid hc-topbox'; tilesEl.before(topBox); }
+  if (topBox) topBox.className = 'home-grid hc-topbox';
+  // (1.12.2026, עמית) פעם אחת: מי שכבר יש לו כרטיסים למעלה – "להמשיך מאיפה שעצרת" ראשון שם
+  if (!s.mig1) { s.mig1 = 1; if ((s.top || []).length && !s.top.includes('recentCard')) { s.top = ['recentCard', ...s.top]; s.cards = ['recentCard', ...(s.cards || []).filter(x => x !== 'recentCard')]; } hcSave(s); }
   if (topBox) cards.forEach(([id]) => { const el = $(id); if (!el) return; const up = (s.top || []).includes(id); if (up && el.parentElement !== topBox) topBox.appendChild(el); else if (!up && el.parentElement === topBox) grid.appendChild(el); });
   mark(cards, s.cards, s.hide, 'cards');
   mark(HC_TILES, s.tiles, s.hideT, 'tiles');
@@ -3303,7 +3306,7 @@ function hcDragWire() {
     const x = hcGet();
     if (kind === 'cards') {
       const ids = b => [...(b ? b.querySelectorAll(':scope > .hc-item') : [])].sort((a, c) => a.style.order - c.style.order).map(e => e.id);
-      const top = ids($('hcTop')); x.top = top; x.cards = [...top, ...ids(document.querySelector('#home .home-grid:not(.hc-top)'))];
+      const top = ids($('hcTop')); x.top = top; x.cards = [...top, ...ids(document.querySelector('#home .home-grid:not(#hcTop)'))];
     } else x.tiles = [...box.querySelectorAll(':scope > .hc-item')].sort((a, b) => a.style.order - b.style.order).map(e => e.id);
     hcSave(x);
   };
@@ -3334,7 +3337,7 @@ function hcDragWire() {
     if (y < 70) window.scrollBy(0, -12); else if (y > innerHeight - 90) window.scrollBy(0, 12);
     // כרטיס שגוררים מעל הכפתורים – עובר לאזור העליון; למטה מהם – חוזר לרשת
     if (drag.it.dataset.hck === 'cards') {
-      const tl = document.querySelector('#home .tiles'), top = $('hcTop'), low = document.querySelector('#home .home-grid:not(.hc-top)');
+      const tl = document.querySelector('#home .tiles'), top = $('hcTop'), low = document.querySelector('#home .home-grid:not(#hcTop)');
       if (tl && top && low) { const tr = tl.getBoundingClientRect();
         const want = y < tr.top + 10 ? top : y > tr.bottom - 10 ? low : drag.box;
         if (want !== drag.box) { drag.it.style.order = want === top ? 999 : -1; want.appendChild(drag.it); drag.box = want; return; } }
