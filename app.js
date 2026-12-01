@@ -1713,7 +1713,7 @@ const TIPS = {
   insBtn: ['הוספה', 'כותרות, ציטוט, קו מפריד, טבלה, תאריך ותבניות מוכנות. אפשר גם להקליד / בשורה ריקה'],
   linkBtn: ['קישור', 'קישור לאתר, לסרטון או למסמך', 'Ctrl+K'], mathBtn: ['מתמטיקה', 'איקסים, חזקות, שורשים, שברים ומשוואות'], ocrBtn: ['תמונה לטקסט', 'מצלמים לוח או דף, והאתר מקליד'],
   sketchBtn: ['שרבוט', 'ציור חופשי ביד או בעכבר'], fileBtn: ['צירוף קובץ', 'PDF, Word, מצגת ועוד'], imgBtn: ['תמונה', 'מהמחשב או מהטלפון'],
-  tableBtn: ['טבלה', 'בוחרים כמה שורות ועמודות'], boxBtn: ['תיבת טקסט', 'טקסט שמזיזים לכל מקום, או מסגרת צבעונית'], lineBtn: ['קו', 'קו או חץ שמזיזים ומסובבים'],
+  tableBtn: ['טבלה', 'בוחרים כמה שורות ועמודות'], boxBtn: ['תיבת טקסט', 'טקסט שמזיזים לכל מקום, או מסגרת צבעונית'], mmBtn: ['מפת מושגים', 'נושא באמצע ורעיונות מחוברים בקווים'], lineBtn: ['קו', 'קו או חץ שמזיזים ומסובבים'],
   tlBtn: ['ציר זמן', 'אירועים לפי הסדר – להיסטוריה ותנ"ך'], findBtn: ['חיפוש והחלפה', 'מוצא מילה במחברת ומחליף אותה', 'Ctrl+F'],
   undo: ['ביטול', 'מבטל את מה שעשית עכשיו', 'Ctrl+Z'], redo: ['ביצוע שוב', 'מחזיר את מה שביטלת', 'Ctrl+Y'], tbHelp: ['מה כל כפתור?', 'סיור קצר על הסרגל'],
 };
@@ -4486,6 +4486,7 @@ function addItem(kind, preset = 'x') {
   if (kind === 'x') { startEdit(el, o.items.length - 1); if (preset !== 'x') { const t = el.querySelector(`.cv-text[data-i="${o.items.length - 1}"] .tx`); if (t) { const r = document.createRange(); r.selectNodeContents(t); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); } } }
 }
 $('lineBtn').addEventListener('click', () => addItem('l'));
+$('mmBtn').addEventListener('click', () => insertMindMap());
 
 // ---- עריכת טקסט (לחיצה כפולה, או לחיצה על טקסט שכבר מסומן)
 function startEdit(el, i) {
