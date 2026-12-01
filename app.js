@@ -10596,6 +10596,7 @@ const admAiIn = (u, ks) => { const t = {}; ks.forEach(k => { const d = u.days &&
 const admSum = o => Object.values(o).reduce((a, v) => a + v, 0);
 const admFirstKey = u => u.first ? key(new Date(u.first)) : '';
 const admPct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const admRange = ks => { const a = fromKey(ks[0]), b = fromKey(ks[ks.length - 1]); return `<span dir="ltr">${a.getDate()}.${a.getMonth() + 1}–${b.getDate()}.${b.getMonth() + 1}</span>`; };
 // חץ שינוי לעומת שבוע שעבר
 function admDelta(cur, prev, unit = '') {
   if (!prev && !cur) return '<span class="adm-d flat">ללא שינוי</span>';
@@ -10606,7 +10607,9 @@ function admDelta(cur, prev, unit = '') {
 }
 // חישוב של כל המדדים פעם אחת – גם לדשבורד וגם לניתוח
 function admCalc(list, site) {
-  const tk = todayKey(), w0 = admKeys(7), w1 = admKeys(7, 7);
+  // שבוע = 7 הימים השלמים האחרונים (עד אתמול), ושבוע שעבר = 7 הימים שלפניהם – כל יום החלון זז ביום.
+  // היום עצמו עוד לא נגמר, אז הוא לא נכנס להשוואה (הוא מוצג בנפרד ב"נכנסו היום")
+  const tk = todayKey(), w0 = admKeys(7, 1), w1 = admKeys(7, 8);
   const win = admKeys(21).filter(k => k >= ADM_DATA0);
   const wau = list.filter(u => admOnAny(u, w0)), wauP = list.filter(u => admOnAny(u, w1));
   const dau = k => list.filter(u => admOn(u, k)).length;
@@ -10616,8 +10619,8 @@ function admCalc(list, site) {
   list.forEach(u => { const a = admAiIn(u, w0), b = admAiIn(u, w1); Object.entries(a).forEach(([k, v]) => { ai0[k] = (ai0[k] || 0) + v; if (v) aiUsers0[k] = (aiUsers0[k] || 0) + 1; }); Object.entries(b).forEach(([k, v]) => { ai1[k] = (ai1[k] || 0) + v; }); });
   const dauAvg0 = w0.reduce((a, k) => a + dau(k), 0) / 7, dauAvg1 = w1.reduce((a, k) => a + dau(k), 0) / 7;
   // בסיכון: היו פעילים לפחות יומיים בשבועיים שלפני, ולא נכנסו בכלל השבוע
-  const older = admKeys(14, 7).filter(k => k >= ADM_DATA0);
-  const risk = list.filter(u => !admOnAny(u, w0) && admDays(u, older) >= 2).sort((a, b) => (b.last || 0) - (a.last || 0));
+  const older = admKeys(14, 8).filter(k => k >= ADM_DATA0);
+  const risk = list.filter(u => !admOnAny(u, [...w0, tk]) && admDays(u, older) >= 2).sort((a, b) => (b.last || 0) - (a.last || 0));
   // חדשים שלא חזרו: נרשמו לפני 2–14 ימים ונכנסו רק ביום ההרשמה
   const newOld = list.filter(u => { const f = admFirstKey(u); return f && f >= ADM_DATA0 && f < key(new Date(Date.now() - 864e5)) && f >= key(new Date(Date.now() - 14 * 864e5)); });
   const newBack = newOld.filter(u => win.some(k => k > admFirstKey(u) && admOn(u, k)));
@@ -10657,12 +10660,14 @@ function admDash(c, list) {
   const w = c.wau.length, stick = admPct(c.dauAvg0, w), stickP = admPct(c.dauAvg1, c.wauP.length);
   const mpu = w ? Math.round(c.min0 / w) : 0, mpuP = c.wauP.length ? Math.round(c.min1 / c.wauP.length) : 0;
   const ai = admSum(c.ai0), aiP = admSum(c.ai1);
-  const todayN = c.dau(c.tk), lastWk = c.dau(key(new Date(Date.now() - 7 * 864e5)));
+  // היום עד עכשיו מול אותו יום בשבוע שעבר עד אותה שעה (לפי שעות הכניסה days[יום].h)
+  const todayN = c.dau(c.tk), lk = key(new Date(Date.now() - 7 * 864e5)), hm = hmIL();
+  const lastWk = list.filter(u => { const d = u.days && u.days[lk]; if (!admOn(u, lk)) return false; const h = d && Array.isArray(d.h) ? d.h : null; return !h || !h.length || h.some(x => x <= hm); }).length;
   const ins = admInsights(c, list);
   const day = Math.floor((Date.now() + 10800000) / 864e5), g = c.site, aiN = g && g.day === day ? g.today || 0 : 0, aiPct = Math.min(100, aiN / SITE_AI_DAY * 100);
   return `<div class="adm-kpis adm-kpis2">
-      ${admKpi(w, 'פעילים השבוע', admDelta(w, c.wauP.length), `שבוע שעבר: ${c.wauP.length} · מתוך ${list.length} משתמשים`)}
-      ${admKpi(todayN, 'נכנסו היום', admDelta(todayN, lastWk), `באותו יום בשבוע שעבר: ${lastWk}`)}
+      ${admKpi(w, 'פעילים השבוע', admDelta(w, c.wauP.length), `${admRange(c.w0)} · שבוע שעבר (${admRange(c.w1)}): ${c.wauP.length}`)}
+      ${admKpi(todayN, 'נכנסו היום', admDelta(todayN, lastWk), `באותו יום בשבוע שעבר עד ${hm}: ${lastWk}`)}
       ${admKpi(c.new0.length, 'נרשמו השבוע', admDelta(c.new0.length, c.new1.length), `שבוע שעבר: ${c.new1.length}`)}
       ${admKpi(fmtMinS(mpu), 'זמן לכל פעיל בשבוע', admDelta(mpu, mpuP), `שבוע שעבר: ${fmtMinS(mpuP)}`)}
       ${admKpi(ai, 'שימושים בכלי AI השבוע', admDelta(ai, aiP), `שבוע שעבר: ${aiP}`)}
@@ -10695,7 +10700,7 @@ function admAnalysis(c, list) {
   let pool = list; const steps = conds.map(([t, f]) => { pool = pool.filter(f); return [t, pool.length]; });
   const funnel = `<div class="adm-fun">${steps.map(([t, n], i) => `<div class="adm-fun-row"><span class="adm-fun-t">${t}</span><span class="adm-fun-bar"><i style="width:${Math.max(2, admPct(n, list.length))}%"></i></span><b>${n}</b><small>${admPct(n, list.length)}%${i ? ` <em>${steps[i - 1][1] ? `(${admPct(n, steps[i - 1][1])}% מהשלב הקודם)` : ''}</em>` : ''}</small></div>`).join('')}</div>`;
   // 2. שימור לפי שבוע הרשמה
-  const cohorts = [0, 1, 2].map(b => { const ks = admKeys(7, b * 7).filter(k => k >= ADM_DATA0); if (!ks.length) return null;
+  const cohorts = [0, 1, 2].map(b => { const ks = admKeys(7, b * 7 + 1).filter(k => k >= ADM_DATA0); if (!ks.length) return null;
     const us = list.filter(u => ks.includes(admFirstKey(u)));
     const back = us.filter(u => { const f = admFirstKey(u); return c.win.some(k => k > f && admOn(u, k)); }).length;
     const wk2 = us.filter(u => { const f = fromKey(admFirstKey(u)).getTime(); return c.win.some(k => { const t = fromKey(k).getTime(); return t >= f + 7 * 864e5 && t < f + 14 * 864e5 && admOn(u, k); }); }).length;
@@ -10705,7 +10710,7 @@ function admAnalysis(c, list) {
   const heat = (a, b) => b ? `<td class="adm-heat" style="--h:${admPct(a, b)}"><b>${admPct(a, b)}%</b><small>${a} מתוך ${b}</small></td>` : '<td class="muted-s">–</td>';
   const coh = `<div class="adm-scroll"><table class="gr-table adm-coh"><thead><tr><th>נרשמו</th><th>כמה</th><th>חזרו ליום נוסף</th><th>היו בשבוע השני</th><th>פעילים השבוע</th></tr></thead><tbody>${cohorts.map(r => `<tr><td><b>${r.lbl}</b><br><small class="muted-s" dir="ltr">${r.range}</small></td><td>${r.n}</td>${heat(r.back, r.n)}${heat(r.wk2, r.elig2)}${heat(r.now, r.n)}</tr>`).join('')}</tbody></table></div>`;
   // 3. כמה קבועים: כמה ימים כל פעיל נכנס ב-14 הימים האחרונים
-  const k14 = admKeys(14).filter(k => k >= ADM_DATA0), act14 = list.filter(u => admOnAny(u, k14));
+  const k14 = admKeys(14, 1).filter(k => k >= ADM_DATA0), act14 = list.filter(u => admOnAny(u, k14));
   const bins = [['יום אחד', 1, 1], ['2–3 ימים', 2, 3], ['4–7 ימים', 4, 7], ['8 ימים ומעלה', 8, 99]].map(([t, a, b]) => [t, act14.filter(u => { const d = admDays(u, k14); return d >= a && d <= b; }).length]);
   const bMax = Math.max(1, ...bins.map(b => b[1]));
   const eng = `<div class="adm-dev">${bins.map(([t, n]) => `<div class="adm-dev-row"><span class="adm-dev-n">${t}</span><span class="gb-track"><i style="width:${Math.max(3, n / bMax * 100)}%"></i></span><b>${n}</b><small>${admPct(n, act14.length)}%</small></div>`).join('')}</div>
