@@ -4350,3 +4350,6 @@ html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!import
 @keyframes giftWob{0%,100%{transform:rotate(0)}20%{transform:rotate(-5deg)}40%{transform:rotate(5deg)}60%{transform:rotate(-3deg)}80%{transform:rotate(2deg)}}
 @keyframes giftOpen{to{transform:scale(1.25);opacity:0}}
 @media (prefers-reduced-motion:reduce){.gift-art{animation:none}}
+/* (1.12.2026) סמל הלומיקס: בספארי (מק/אייפון) תמונה בתוך <use> לא מופיעה – מציירים אותה כרקע של ה-svg */
+svg:has(> use[href="#i-lumix"]){background:url(lumix.png) center/contain no-repeat}
+svg > use[href="#i-lumix"]{display:none}
