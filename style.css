@@ -4336,3 +4336,5 @@ html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!import
 /* מפת מושגים – קווים בין תיבות (1.12.2026) */
 .cv-stage>svg.cv-links{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .cv-stage>svg.cv-links~.cv-text .tx[style*="background"]{padding:.55em .8em!important;border-radius:14px!important;box-shadow:0 3px 10px -4px rgba(0,0,0,.25)}
+/* (1.12.2026, עמית) תמיד יש עוד לפחות 3 שורות ריקות מתחת לסוף המחברת – כמו דף אמיתי */
+.page:not([data-layout]) #editor{padding-bottom:calc(var(--lh, 36px) * 3)}
