@@ -3034,7 +3034,7 @@ applyThemeIcon();
 /* ================= המסך שלי – מסך בית אישי (28.11.2026) ================= */
 // כל אחד מסדר את מסך הבית: להזיז/להסתיר כרטיסים וכפתורים (חינם), תוספות (פתק, משפט יומי, מטרה שבועית) ורקעים – חלק בלומיקס.
 // בינתיים נשמר רק במכשיר (localStorage home:<uid>). קנייה אמיתית – אחרי שעמית מאשר (צריך SHOP בשרת ובאתר)
-const HC_CARDS = [['weekCard', 'השבוע הקרוב'], ['nextTest', 'המבחן הבא'], ['todayCard', 'היום'], ['statsCard', 'הסטטיסטיקה שלי'], ['gradesCard', 'הציונים שלי'], ['recentCard', 'מחברות אחרונות']];
+const HC_CARDS = [['homeClass', 'הכיתה שלי'], ['weekCard', 'השבוע הקרוב'], ['nextTest', 'המבחן הבא'], ['todayCard', 'היום'], ['statsCard', 'הסטטיסטיקה שלי'], ['gradesCard', 'הציונים שלי'], ['recentCard', 'מחברות אחרונות']];
 const HC_TILES = [['homeNotes', 'המחברות שלי'], ['homeNew', 'מחברת חדשה'], ['homeOcr', 'צילום לוח'], ['homePres', 'מצגת חדשה'], ['homePr', 'דף תרגול דומה'], ['homeCal', 'יומן'], ['homeTests', 'לוח מבחנים'], ['homeFriends', 'הזמנת חברים']];
 const HC_EXTRA = [['note', 'פתק אישי', 0, 'מה שכותבים – תמיד מול העיניים'], ['quote', 'משפט מוטיבציה יומי', 0, 'משפט חדש כל יום'], ['goal', 'מטרה שבועית', 0, 'מטרה + סימון כל יום שעמדת בה']];
 // רקעים: חלק בחינם, חלק קונים בלומיקס לתמיד (28.11.2026). [id, שם, מחיר, id בחנות – אותו מחיר כמו SHOP בשרת]
@@ -3055,6 +3055,8 @@ function homeCustomApply() {
   if (!grid || !hero) return;
   // השבוע הקרוב עובר לתוך הרשת, כדי שאפשר יהיה להזיז אותו כמו כל כרטיס
   const wk = $('weekCard'); if (wk && wk.parentElement !== grid) { grid.prepend(wk); wk.classList.add('wide'); }
+  // (1.12.2026, עמית) גם כרטיס הכיתה עובר לרשת – אפשר להזיז ולהסתיר אותו
+  const hc = $('homeClass'); if (hc && hc.parentElement !== grid) { grid.prepend(hc); hc.classList.add('wide'); }
   for (const [id] of HC_EXTRA) {
     let el = $('hc-' + id);
     const want = (s.extra || []).includes(id);

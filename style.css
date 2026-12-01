@@ -4353,3 +4353,4 @@ html[data-pbg] .topbar .crumb{color:var(--ink)!important;text-shadow:none!import
 /* (1.12.2026) סמל הלומיקס: בספארי (מק/אייפון) תמונה בתוך <use> לא מופיעה – מציירים אותה כרקע של ה-svg */
 svg:has(> use[href="#i-lumix"]){background:url(lumix.png) center/contain no-repeat}
 svg > use[href="#i-lumix"]{display:none}
+#home .home-grid>#homeClass{grid-column:1/-1;margin:0}
