@@ -4950,12 +4950,13 @@ function pushPopSoon(left = 10) {
     schLs('pushPop', { n: pp.n + 1, t: Date.now() }); track('push_pop', { n: pp.n + 1 });
     dialog(d => {
       d.classList.add('welcome-dlg', 'push-dlg');
-      d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-bell"/></svg></div><h3>להזכיר לך לפני מבחנים?</h3>
-        <p>יומיים לפני, יום לפני, ובסופ״ש שלפני – התראה קטנה${matchMedia('(pointer: coarse)').matches ? ' בטלפון' : ''}, גם כשהאתר סגור. וגם על שיעורי בית למחר.</p>`;
+      d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-bell"/></svg></div><h3>תזכורת קטנה לפני מבחנים</h3>
+        <p>רוצה להישאר תמיד מעודכן לגבי המבחנים הקרובים?</p>
+        <p class="muted-s">אפשר לקבל התראה קטנה${matchMedia('(pointer: coarse)').matches ? ' בטלפון' : ''} יומיים לפני, יום לפני ובסופ״ש שלפני – גם כשהאתר סגור. וגם על שיעורי בית למחר.</p>`;
       const row = document.createElement('div'); row.className = 'row wl-end';
-      const go = document.createElement('button'); go.className = 'btn btn-primary wl-go'; go.textContent = 'כן, להפעיל';
+      const go = document.createElement('button'); go.className = 'btn btn-primary wl-go'; go.textContent = 'כן, אשמח';
       go.onclick = () => { closeDialog(); pushEnable('pop'); };
-      const no = document.createElement('button'); no.className = 'btn btn-ghost'; no.textContent = 'לא עכשיו';
+      const no = document.createElement('button'); no.className = 'btn btn-ghost'; no.textContent = 'אולי אחר כך';
       no.onclick = () => { closeDialog(); track('push_pop_no', {}); };
       row.append(go, no); d.appendChild(row);
     });
@@ -10896,9 +10897,9 @@ const newsWhen = e => { const d = daysUntil(e.date); return d === 1 ? 'מחר' :
 let newsAi = null;   // כמה פעמים השתמש בכל כלי AI (stats/{uid}.ai) – נקרא פעם אחת
 const newsUsed = k => !!(newsAi && newsAi[k]);
 const NEWS = [
-  { id: 'push', ic: 'bell', t: 'חדש: תזכורת לפני מבחנים',
-    x: 'יומיים לפני ויום לפני מבחן – התראה קטנה, גם כשהאתר סגור. וגם על שיעורי בית למחר.',
-    go: 'להפעיל תזכורות', ok: () => PUSH_OK && Notification.permission === 'default' && Date.now() - ((schLs('pushPop') || {}).t || 0) > 3 * 864e5,
+  { id: 'push', ic: 'bell', t: 'חדש: תזכורת קטנה לפני מבחנים',
+    x: 'רוצה להישאר תמיד מעודכן לגבי המבחנים הקרובים? אפשר לקבל התראה קטנה יומיים לפני ויום לפני מבחן, גם כשהאתר סגור. וגם על שיעורי בית למחר.',
+    go: 'כן, אשמח', ok: () => PUSH_OK && Notification.permission === 'default' && Date.now() - ((schLs('pushPop') || {}).t || 0) > 3 * 864e5,
     used: () => pushOn(), run: () => pushEnable('news') },
   { id: 'pwa', ic: 'home', t: 'המחברות שלי – כאפליקציה בטלפון',
     x: 'מוסיפים פעם אחת למסך הבית, ונכנסים בלחיצה אחת – כמו כל אפליקציה. באייפון זה גם מה שמאפשר לקבל תזכורות לפני מבחנים.',
