@@ -4952,7 +4952,7 @@ function pushPopSoon(left = 10) {
       d.classList.add('welcome-dlg', 'push-dlg');
       d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-bell"/></svg></div><h3>תזכורת קטנה לפני מבחנים</h3>
         <p>רוצה להישאר תמיד מעודכן לגבי המבחנים הקרובים?</p>
-        <p class="muted-s">אפשר לקבל התראה קטנה${matchMedia('(pointer: coarse)').matches ? ' בטלפון' : ''} יומיים לפני ובסופ״ש שלפני. וגם על שיעורי בית למחר.</p>`;
+        <p class="muted-s">אפשר לקבל התראה קטנה${matchMedia('(pointer: coarse)').matches ? ' בטלפון' : ''} יומיים לפני מבחן. וגם על שיעורי בית למחר.</p>`;
       const row = document.createElement('div'); row.className = 'row wl-end';
       const go = document.createElement('button'); go.className = 'btn btn-primary wl-go'; go.textContent = 'כן, אשמח';
       go.onclick = () => { closeDialog(); pushEnable('pop'); };
