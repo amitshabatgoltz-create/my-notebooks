@@ -11376,13 +11376,13 @@ function giftPaint() {
   if (!g) { w?.remove(); return; }
   if (w && w.dataset.id === g.id) return;
   w?.remove(); w = document.createElement('div'); w.className = 'gift-wrap'; w.dataset.id = g.id;
-  w.innerHTML = `<div class="gift-card" role="dialog" aria-label="מתנה"><div class="gift-art">${chestArt()}</div>
+  w.innerHTML = `<div class="gift-card" role="dialog" aria-label="מתנה"><div class="gift-art chest">${chestArt()}</div>
     <b class="gift-t">מתנה מ${esc(String(g.from || 'חבר'))}!</b><span class="gift-n"><svg aria-hidden="true"><use href="#i-lumix"/></svg>${Math.round(+g.a || 0)} לומיקס</span>
     <button type="button" class="btn btn-primary gift-go">לחץ כדי לקבל</button></div>`;
   document.body.appendChild(w); track('gift_show', {});
   w.querySelector('.gift-go').onclick = async ev => {
     if (giftBusy) return; giftBusy = true; const b = ev.currentTarget; b.disabled = true; b.textContent = 'פותח...';
-    w.querySelector('.gift-card').classList.add('open');
+    w.querySelector('.gift-card').classList.add('open'); w.querySelector('.chest').classList.add('open');
     try {
       if (!giftCall) giftCall = httpsCallable(getFunctions(fb, 'europe-west1'), 'giftClaim', { timeout: 20000 });
       await appCheckReady.catch(() => {}); await giftCall({ id: g.id });
