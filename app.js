@@ -10827,13 +10827,18 @@ function admDash(c, list) {
   const lastWk = list.filter(u => { const d = u.days && u.days[lk]; if (!admOn(u, lk)) return false; const h = d && Array.isArray(d.h) ? d.h : null; return !h || !h.length || h.some(x => x <= hm); }).length;
   const newToday = list.filter(u => admFirstKey(u) === c.tk).length;
   const minToday = Math.round(list.reduce((a, u) => a + admMinIn(u, [c.tk]), 0));
+  // זמן באתר: ממוצע ליום (כל המשתמשים יחד), בנפרד לימי לימודים (א׳–ה׳) ולסופ״ש (ו׳–ש׳)
+  const isWe = k => fromKey(k).getDay() >= 5, wkEnd = isWe(c.tk);
+  const minAvg = (ks, we) => { const d = ks.filter(k => isWe(k) === we); return d.length ? Math.round(list.reduce((a, u) => a + admMinIn(u, d), 0) / d.length) : 0; };
+  const wd0 = minAvg(c.w0, false), wd1 = minAvg(c.w1, false), we0 = minAvg(c.w0, true), we1 = minAvg(c.w1, true);
   const ins = admInsights(c, list);
   const day = Math.floor((Date.now() + 10800000) / 864e5), g = c.site, aiN = g && g.day === day ? g.today || 0 : 0, aiPct = Math.min(100, aiN / SITE_AI_DAY * 100);
   return `<div class="adm-kpis adm-kpis2">
       ${admKpi(w, 'פעילים השבוע', admDelta(w, c.wauP.length), `${admRange(c.w0)} · שבוע שעבר (${admRange(c.w1)}): ${c.wauP.length}`)}
       ${admKpi(todayN, 'נכנסו היום', admDelta(todayN, lastWk), `באותו יום בשבוע שעבר עד ${hm}: ${lastWk}`)}
       ${admKpi(c.new0.length, 'הצטרפו השבוע', admDelta(c.new0.length, c.new1.length), `${admRange(c.w0)} · שבוע שעבר: ${c.new1.length}`, `היום עד ${hm}: <b>${newToday}</b> ${newToday === 1 ? 'הצטרף' : 'הצטרפו'} מתוך <b>${list.length}</b> רשומים בסך הכל`)}
-      ${admKpi(fmtMinS(Math.round(c.min0)), 'זמן באתר השבוע (כולם יחד)', admDelta(Math.round(c.min0), Math.round(c.min1)), `${admRange(c.w0)} · שבוע שעבר: ${fmtMinS(Math.round(c.min1))}`, `היום עד ${hm}: <b>${fmtMinS(minToday)}</b>`)}
+      ${admKpi(fmtMinS(wd0), 'זמן באתר ביום – ראשון עד חמישי', admDelta(wd0, wd1), `ממוצע ליום, כל המשתמשים יחד · שבוע שעבר: ${fmtMinS(wd1)}`, wkEnd ? '' : `היום עד ${hm}: <b>${fmtMinS(minToday)}</b>`)}
+      ${admKpi(fmtMinS(we0), 'זמן באתר ביום – שישי ושבת', admDelta(we0, we1), `ממוצע ליום, כל המשתמשים יחד · שבוע שעבר: ${fmtMinS(we1)}`, wkEnd ? `היום עד ${hm}: <b>${fmtMinS(minToday)}</b>` : '')}
       ${admKpi(fmtMinS(mpu), 'זמן לכל פעיל בשבוע', admDelta(mpu, mpuP), `שבוע שעבר: ${fmtMinS(mpuP)}`)}
       ${admKpi(ai, 'שימושים בכלי AI השבוע', admDelta(ai, aiP), `שבוע שעבר: ${aiP}`)}
       ${admKpi(stick + '%', 'חוזרים כל יום', admDelta(stick, stickP), 'כמה מהפעילים בשבוע נכנסים ביום ממוצע')}
