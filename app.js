@@ -837,7 +837,8 @@ const INLINE = ['B','STRONG','I','EM','U','S','STRIKE','DEL','MARK','SPAN','BR',
 function wrapLoose(ed = $('editor')) {
   if (ed.id === 'editor') ed.querySelectorAll(':scope > [data-slide]').forEach(sl => wrapLoose(sl));   // בתוך כל שקופית
   // DIV שמכיל בתוכו שורות — מוציאים את השורות החוצה
-  ed.querySelectorAll(':scope > div:not([data-slide])').forEach(d => {
+  // (1.12.2026) לא נוגעים בתיבת טקסט, לוח ציור או קובץ – אחרת כותרת חדשה מתחת לתיבה "פירקה" אותה
+  ed.querySelectorAll(':scope > div:not([data-slide]):not([data-box]):not([data-cv]):not([data-file])').forEach(d => {
     if ([...d.children].some(c => BLOCK_RE.test(c.tagName) || c.tagName === 'UL' || c.tagName === 'OL')) d.replaceWith(...d.childNodes);
   });
   let group = [];
