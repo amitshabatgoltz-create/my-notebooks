@@ -1296,6 +1296,7 @@ INS.push(
   { g: 'הוספה' },
   { t: 'טבלה', i: 'table', k: 'table טבלה', f: run('tableBtn') },
   { t: 'מסגרת צבעונית', i: 'box', k: 'box callout תיבה', f: run('boxBtn') },
+  { t: 'מפת מושגים', i: 'share', k: 'mind map מפה מושגים חשיבה קווים תיבות מחוברות', f: () => insertMindMap() },
   { t: 'תמונה', i: 'image', k: 'image picture img', f: run('imgBtn') },
   { t: 'שרבוט', i: 'pen', k: 'draw sketch ציור', f: run('sketchBtn') },
   { t: 'ציר זמן', i: 'timeline', k: 'timeline היסטוריה', f: run('tlBtn') },
@@ -4309,6 +4310,7 @@ function cvSan(o) {
   (Array.isArray(o.items) ? o.items : []).slice(0, 80).forEach(it => {
     if (!it) return;
     if (it.t === 'l') items.push({ t: 'l', x1: num(it.x1, 0, CV_W, 200), y1: num(it.y1, 0, h, 40), x2: num(it.x2, 0, CV_W, 600), y2: num(it.y2, 0, h, 40), w: num(it.w, 1, 16, 3), c: hex(it.c, '#1D1D1F'), d: !!it.d, r: !!it.r, lk: !!it.lk });
+    else if (it.t === 'k') items.push({ t: 'k', a: Math.round(num(it.a, 0, 79, 0)), b: Math.round(num(it.b, 0, 79, 0)), c: hex(it.c, '#8E8AF5'), w: num(it.w, 1, 10, 3) });
     else if (it.t === 'x') items.push({ t: 'x', x: num(it.x, -200, CV_W, 300), y: num(it.y, -50, h, 40), w: num(it.w, 30, CV_W, 240), rot: num(it.rot, -180, 180, 0), s: num(it.s, 8, 120, 22),
       c: hex(it.c, '#1D1D1F'), bg: it.bg === 'none' ? 'none' : hex(it.bg, 'none'), b: !!it.b, a: ['right', 'center', 'left'].includes(it.a) ? it.a : 'center', text: String(it.text || '').slice(0, 3000), f: FONTS[it.f] ? it.f : 'rubik', lk: !!it.lk });
   });
@@ -4334,21 +4336,60 @@ function drawCv(el) {
   el.contentEditable = 'false'; el.className = 'cv' + (isSel ? ' sel' : '');
   const st = document.createElement('div'); st.className = 'cv-stage'; st.dataset.h = o.h;
   st.style.width = CV_W + 'px'; st.style.height = o.h + 'px';
-  o.items.forEach((it, i) => st.appendChild(it.t === 'l' ? lineEl(it, i, isSel && i === selIdx) : textEl(it, i, isSel && i === selIdx)));
+  o.items.forEach((it, i) => { if (it.t !== 'k') st.appendChild(it.t === 'l' ? lineEl(it, i, isSel && i === selIdx) : textEl(it, i, isSel && i === selIdx)); });
   const si = isSel ? o.items[selIdx] : null;
   if (si && si.t === 'l' && !si.lk) st.appendChild(lineHandles(si, selIdx));
   st.insertAdjacentHTML('beforeend', '<i class="cv-guide v"></i><i class="cv-guide h"></i>');
-  el.innerHTML = ''; el.appendChild(st);
+  el.innerHTML = ''; el.appendChild(st); cvLinks(st, o);
   if (isSel && si) el.appendChild(cvBar(o));
   fitCv(el); ro.observe(el);
   autoH(el, o, st);
   if (si) placeMini(el, si);
 }
 // בלי מסגרת: גובה האזור נקבע לפי הפריטים עצמם
+// (1.12.2026, עמית) מפת מושגים: קווים שמחברים תיבות – מחושבים מהמקום של התיבות, אז זזים איתן
+function cvLinks(st, o) {
+  let g = st.querySelector(':scope > svg.cv-links');
+  const ks = o.items.filter(it => it.t === 'k'); if (!ks.length) { g && g.remove(); return; }
+  if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); g.setAttribute('class', 'cv-links'); st.prepend(g); }
+  const ctr = i => { const t = st.querySelector(`.cv-text[data-i="${i}"]`), it = o.items[i]; if (!t || !it || it.t !== 'x') return null; return [it.x + it.w / 2, it.y + t.offsetHeight / 2]; };
+  g.innerHTML = ks.map(k => { const A = ctr(k.a), B = ctr(k.b); return A && B ? `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${k.c}" stroke-width="${k.w}" stroke-linecap="round"/>` : ''; }).join('');
+}
+// מחיקה של פריט: גם הקווים שמחוברים אליו נמחקים, והמספרים של השאר מתעדכנים
+function cvDelItem(o, i) {
+  o.items.splice(i, 1);
+  o.items = o.items.filter(it => it.t !== 'k' || (it.a !== i && it.b !== i)).map(it => it.t === 'k' ? { ...it, a: it.a > i ? it.a - 1 : it.a, b: it.b > i ? it.b - 1 : it.b } : it);
+}
+const MM_BGS = ['#FFF3A3', '#DCEBFF', '#D9F5E8', '#FFE0EA', '#EEE7FF'];
+// מוסיפים ענף: תיבה חדשה ליד התיבה שנבחרה, וקו ביניהן
+function cvBranch(el, o, i) {
+  const p = o.items[i]; if (!p || p.t !== 'x') return;
+  const kids = o.items.filter(k => k.t === 'k' && k.a === i).length;
+  const ang = (kids * 72 + 30) * Math.PI / 180, R = 210, w = 200;
+  const cx = p.x + p.w / 2 + Math.cos(ang) * R, cy = p.y + 30 + Math.sin(ang) * 150;
+  const x = Math.max(4, Math.min(CV_W - w - 4, cx - w / 2)), y = Math.max(6, cy - 20);
+  o.items.push({ t: 'x', x, y, w, rot: 0, s: 20, c: '#1D1D1F', bg: MM_BGS[kids % MM_BGS.length], b: false, a: 'center', text: '', f: 'rubik' });
+  const ni = o.items.length - 1; o.items.push({ t: 'k', a: i, b: ni, c: '#8E8AF5', w: 3 });
+  if (y + 80 > o.h) o.h = Math.min(3000, y + 90);
+  cvSave(el, o); selectCv(el, ni); startEdit(el, ni); track('mm_branch', {});
+}
+// מפת מושגים חדשה: נושא באמצע ו-4 ענפים
+if (location.hostname === 'localhost') window.__mmTest = () => { const ed = $('editor'); ed.innerHTML = '<p><br></p>'; const r = document.createRange(); r.setStart(ed.firstChild, 0); getSelection().removeAllRanges(); getSelection().addRange(r); savedRange = r.cloneRange(); insertMindMap(); };   // רק לבדיקה מקומית
+function insertMindMap() {
+  const el = newCvAtCaret(440), w = 200, cw = 260;
+  const items = [{ t: 'x', x: (CV_W - cw) / 2, y: 190, w: cw, rot: 0, s: 26, c: '#FFFFFF', bg: '#5E5CE6', b: true, a: 'center', text: 'הנושא', f: 'rubik' }];
+  [[40, 40], [CV_W - w - 40, 40], [40, 340], [CV_W - w - 40, 340]].forEach(([x, y], k) => {
+    items.push({ t: 'x', x, y, w, rot: 0, s: 20, c: '#1D1D1F', bg: MM_BGS[k], b: false, a: 'center', text: 'רעיון ' + (k + 1), f: 'rubik' });
+    items.push({ t: 'k', a: 0, b: items.length - 1, c: '#8E8AF5', w: 3 });
+  });
+  el.setAttribute('data-cv', JSON.stringify(cvSan({ h: 440, items }))); renderCanvases(el.parentElement || $('editor')); markDirty();
+  toast('מפת מושגים: לוחצים פעמיים על תיבה כדי לכתוב, "+ ענף" מוסיף עוד תיבה מחוברת'); track('mm_new', {});
+}
 function autoH(el, o, st) {
   if (drag) return;
   let bottom = 0, ok = true;
   o.items.forEach((it, i) => {
+    if (it.t === 'k') return;
     if (it.t === 'l') bottom = Math.max(bottom, Math.max(it.y1, it.y2) + it.w / 2 + 8);
     else { const t = st.querySelector(`.cv-text[data-i="${i}"]`); if (!t || !t.offsetHeight) ok = false; else bottom = Math.max(bottom, it.y + t.offsetHeight + 8); }
   });
@@ -4409,7 +4450,7 @@ function cvBar(o) {
   else if (it.lk) h = '<span class="lbl">הפריט נעול. לחץ על המנעול כדי לערוך אותו.</span>';
   else if (it.t === 'x') h = `<select data-a="font" title="גופן">${Object.entries(FONTS).map(([k, v]) => `<option value="${k}"${k === it.f ? ' selected' : ''} style="font-family:${v[0]}">${v[1]}</option>`).join('')}</select>` + '<i></i>'
     + btn('sDown', '−', 0, 'הקטנת גופן') + `<input data-a="size" type="number" min="8" max="120" value="${Math.round(it.s)}" title="גודל גופן">` + btn('sUp', '+', 0, 'הגדלת גופן') + '<i></i>'
-    + btn('bold', '<b>B</b>', it.b, 'מודגש') + btn('align', `<svg><use href="#i-al-${{ right: 'r', center: 'c', left: 'l' }[it.a]}"/></svg>`, 0, 'יישור (ימין / שמאל / מרכז)') + '<i></i>'
+    + btn('branch', '＋ ענף', 0, 'עוד תיבה מחוברת בקו (מפת מושגים)') + '<i></i>' + btn('bold', '<b>B</b>', it.b, 'מודגש') + btn('align', `<svg><use href="#i-al-${{ right: 'r', center: 'c', left: 'l' }[it.a]}"/></svg>`, 0, 'יישור (ימין / שמאל / מרכז)') + '<i></i>'
     + dots('color', TEXT_COLORS, it.c) + '<i></i><span class="lbl">רקע</span>' + dots('bg', TEXT_BGS, it.bg) + (it.rot ? '<i></i>' + btn('rot0', '⟲', 0, 'ביטול סיבוב') : '');
   else h = btn('wDown', '−', 0, 'דק יותר') + `<span class="v">${it.w}</span>` + btn('wUp', '+', 0, 'עבה יותר') + '<i></i>' + dots('lcolor', LINE_COLORS, it.c) + '<i></i>' + btn('dash', 'מקווקו', it.d) + btn('arrow', 'חץ', it.r);
   bar.innerHTML = h; return bar;
@@ -4496,7 +4537,7 @@ $('editor').addEventListener('pointermove', e => {
   const o = JSON.parse(JSON.stringify(o0)); const st = el.querySelector('.cv-stage');
   const gv = st.querySelector('.cv-guide.v'), gh = st.querySelector('.cv-guide.h'); gv.classList.remove('show'); gh.classList.remove('show');
   if (kind === 'rz') {
-    const minH = Math.max(80, ...o.items.map(it => it.t === 'l' ? Math.max(it.y1, it.y2) + 10 : it.y + 40));
+    const minH = Math.max(80, ...o.items.filter(it => it.t !== 'k').map(it => it.t === 'l' ? Math.max(it.y1, it.y2) + 10 : it.y + 40));
     o.h = Math.max(minH, Math.min(3000, o0.h + dy));
   } else {
     const it = o.items[i];
@@ -4550,7 +4591,7 @@ $('editor').addEventListener('pointermove', e => {
   st.dataset.h = o.h; st.style.height = o.h + 'px'; fitCv(el);
   if (kind !== 'rz') {
     const it = cvSan(o).items[i]; const old = st.querySelector(`[data-i="${i}"]`);
-    const nu = it.t === 'l' ? lineEl(it, i, true) : textEl(it, i, true); old.replaceWith(nu);
+    const nu = it.t === 'l' ? lineEl(it, i, true) : textEl(it, i, true); old.replaceWith(nu); cvLinks(st, cvSan(o));
     const lh = st.querySelector('.cv-lh'); if (lh && it.t === 'l') posLineHandles(lh, it);
     const mini = el.querySelector('.cv-mini'); if (mini) mini.remove();
   }
@@ -4595,7 +4636,8 @@ $('editor').addEventListener('click', e => {
   else if (a === 'dash') it.d = !it.d;
   else if (a === 'arrow') it.r = !it.r;
   else if (a === 'dup') { const c = JSON.parse(JSON.stringify(it)); if (c.t === 'x') { c.x += 24; c.y += 24; } else { c.x1 += 24; c.x2 += 24; c.y1 += 24; c.y2 += 24; } o.items.push(c); cvSave(el, o); selectCv(el, o.items.length - 1); return; }
-  else if (a === 'del') { o.items.splice(selIdx, 1); cvSave(el, o); selectCv(el, -1); return; }
+  else if (a === 'del') { cvDelItem(o, selIdx); cvSave(el, o); selectCv(el, -1); return; }
+  else if (a === 'branch') { cvBranch(el, o, selIdx); return; }
   cvSave(el, o); drawCv(el);
 });
 document.addEventListener('keydown', e => {
