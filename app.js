@@ -11551,8 +11551,8 @@ function hanPaint() {
   const goal = cnt === 8 ? 'כל 8 הנרות דולקים!' : `${cnt} מתוך 8 דולקים · כל ה-8 = פרס לתמיד`;
   const fr = (wallet && wallet.hanuka && wallet.hanuka.y === s.y && +wallet.hanuka.fr) || 0, shareOk = cnt > 0;
   const frLine = fr ? `<p class="hn-fr"><svg aria-hidden="true"><use href="#i-lumix"/></svg><span>${fr === 1 ? 'חבר אחד הדליק' : `${fr} חברים הדליקו`} דרך הקישור שלך <small>(+${HAN_FRIEND} לומיקס לכל אחד)</small></span></p>` : '';
-  const shareBtn = !shareOk ? '' : tonight || finalOk ? `<button type="button" class="hn-sh sm" data-h="share"><svg aria-hidden="true"><use href="#i-share"/></svg><span><b>לשתף</b></span></button>`
-    : `<button type="button" class="hn-sh" data-h="share"><svg aria-hidden="true"><use href="#i-share"/></svg><span><b>לשתף את החנוכייה</b><small>כל חבר שמדליק דרך הקישור = +${HAN_FRIEND} לומיקס</small></span></button>`;
+  const shareBtn = !shareOk ? '' : tonight || finalOk ? `<button type="button" class="hn-sh sm" data-h="share"><svg aria-hidden="true"><use href="#i-share"/></svg><span><b>לשלוח בוואטסאפ</b></span></button>`
+    : `<button type="button" class="hn-sh" data-h="share"><svg aria-hidden="true"><use href="#i-share"/></svg><span><b>לשלוח לחברים בוואטסאפ</b><small>כל חבר שמדליק דרך הקישור = +${HAN_FRIEND} לומיקס</small></span></button>`;
   el.innerHTML = `<div class="hn-sky" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--x:${(i * 37 + 5) % 100}%;--t:${((i * .61) % 6).toFixed(2)}s;--z:${(.6 + (i % 4) * .25).toFixed(2)}"></i>`).join('')}</div>
     <div class="hn-top"><span class="hn-k">8 נרות – 8 מתנות</span><h3>${title}</h3><p>${sub}</p></div>
     <div class="hn-stage">${hanMenorah(s)}</div>
@@ -11636,7 +11636,7 @@ async function hanLight() {
   await new Promise(x => setTimeout(x, 350));
   await hanChestPop({ title: n === 1 ? 'הנר הראשון דולק!' : `נר ${n} דולק!`, sub: `<svg aria-hidden="true"><use href="#i-lumix"/></svg>${got} לומיקס${n === 1 ? ' (כולל דמי חנוכה)' : ''}`, big: n === 1 || n === 7 });
   hanBusy = false; hanReleaseBurst(n === 1 ? 'נר ראשון + דמי חנוכה' : `נר ${n} של חנוכה`, n === 1 || n === 7); hanPaint();
-  setTimeout(() => { if (!hanBusy) toastAction(`לשתף את החנוכייה? כל חבר שמדליק = +${HAN_FRIEND} לומיקס`, 'לשתף', () => hanShare('lit'), 9000); }, 2600);
+  setTimeout(() => { if (!hanBusy) toastAction(`לשלוח את החנוכייה לחברים? כל חבר שמדליק = +${HAN_FRIEND} לומיקס`, 'לוואטסאפ', () => hanShare('lit'), 9000); }, 2600);
 }
 function hanOil(n) {
   const s = hanState(); if (!s || hanBusy || !n || s.lit.includes(n) || n >= s.night) return;
@@ -11744,14 +11744,14 @@ async function hanShareImage(s) {
   if (img.naturalWidth) g.drawImage(img, 40, 330, 1000, 1000 * 260 / 360);
   URL.revokeObjectURL(img.src);
   // למטה: הזמנה + הקישור
-  g.font = '800 62px Rubik, sans-serif'; g.fillStyle = '#FFFFFF'; g.fillText('בוא תדליק גם – המחברות שלי', W / 2, 1120);
+  g.font = '800 62px Rubik, sans-serif'; g.fillStyle = '#FFFFFF'; g.fillText('תדליקו גם אתם – המחברות שלי', W / 2, 1120);
   g.font = '500 36px Rubik, sans-serif'; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText('8 ערבים · 8 תיבות עם מתנות', W / 2, 1174);
   g.direction = 'ltr'; pill(location.host + location.pathname.replace(/\/(index\.html)?$/, ''), 1262, '700 32px Rubik, sans-serif', '#3A2400', '#F4C02E', '#FFE88F', 40, 72); g.direction = 'rtl';
   return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/png'));
 }
 async function hanShare(from) {
   const s = me && hanState(); if (!s || !s.lit.length) return;
-  const url = hanLink(), n = s.lit.length, text = `${n === 1 ? 'הדלקתי את הנר הראשון של חנוכה' : `הדלקתי ${n} נרות חנוכה`} במחברות שלי – כל ערב תיבה עם מתנות. בוא תדליק גם:`;
+  const url = hanLink(), n = s.lit.length, text = `הדלקתי את החנוכייה שלי! ${n === 1 ? 'הנר הראשון כבר דולק' : `כבר ${n} נרות דולקים`}.\nבמחברות שלי כל ערב מדליקים נר ופותחים תיבה עם מתנה – תדליקו גם אתם:`;
   track('han_share', { n, from });
   const counted = () => { if (from !== 'test') hanServer({ a: 'shared' }).catch(() => {}); };
   let blob = null; try { blob = await hanShareImage(s); } catch (e) { console.warn('han share img', e); }
@@ -11759,22 +11759,12 @@ async function hanShare(from) {
   if (from !== 'test' && file && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], text: text + '\n' + url }); counted(); return; } catch (e) { if (e && e.name === 'AbortError') return; }
   }
-  // במחשב (או כשאין שיתוף עם תמונה): חלון עם התמונה – להעתיק את הקישור, להוריד, או וואטסאפ
-  dialog(d => {
-    d.classList.add('han-dlg', 'han-share');
-    const src = blob ? URL.createObjectURL(blob) : '';
-    d.innerHTML = `<h3>לשתף את החנוכייה</h3><p>כל חבר שנכנס מהקישור שלך ומדליק נר = <b>+${HAN_FRIEND} לומיקס</b> בשבילך.</p>
-      ${src ? `<img class="hs-img" src="${src}" alt="התמונה לשיתוף: ${esc(text)}">` : ''}
-      <div class="hs-link" dir="ltr">${esc(url)}</div>`;
-    const row = document.createElement('div'); row.className = 'row';
-    const cp = document.createElement('button'); cp.className = 'btn btn-primary'; cp.textContent = 'להעתיק את הקישור';
-    cp.onclick = async () => { try { await navigator.clipboard.writeText(text + '\n' + url); toast('הקישור הועתק ✓ עכשיו להדביק לחברים'); counted(); } catch { toast('לא הצלחתי להעתיק'); } };
-    const dl = document.createElement('button'); dl.className = 'btn btn-ghost'; dl.textContent = 'להוריד את התמונה'; dl.disabled = !src;
-    dl.onclick = () => { const a = document.createElement('a'); a.href = src; a.download = `hanuka-${n}.png`; document.body.appendChild(a); a.click(); a.remove(); };
-    const wa = document.createElement('button'); wa.className = 'btn btn-ghost'; wa.textContent = 'בוואטסאפ';
-    wa.onclick = () => { counted(); window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener'); };
-    row.append(cp, dl, wa); d.appendChild(row);
-  });
+  // (2.12.2026, עמית: רק כפתור אחד – וואטסאפ) כשאין שיתוף עם תמונה (בעיקר במחשב): מעתיקים את התמונה ופותחים וואטסאפ עם ההודעה – מדביקים את התמונה (Ctrl+V)
+  let copied = false;
+  if (blob && navigator.clipboard && window.ClipboardItem) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); copied = true; } catch (e) { console.warn('han copy img', e); } }
+  counted();
+  window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
+  toast(copied ? 'נפתח וואטסאפ עם ההודעה. התמונה הועתקה – להדביק אותה בצ׳אט (Ctrl+V)' : 'נפתח וואטסאפ עם ההודעה והקישור', 7000);
 }
 if (location.hostname === 'localhost') window.__hanTest = (night = 1, lit = [], what = 'card', o = {}) => {   // רק לבדיקה מקומית
   me = me || { uid: 'localtest', displayName: 'עמית שבת', metadata: {} };
