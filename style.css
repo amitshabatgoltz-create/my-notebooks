@@ -4367,3 +4367,126 @@ svg > use[href="#i-lumix"]{display:none}
 /* (1.12.2026, עמית) כרטיסי מסך הבית – כל כרטיס בשורה משלו, לא בטורים */
 #home .home-grid{grid-template-columns:minmax(0,1fr)!important}
 #home .home-grid>*{grid-column:1/-1}
+
+/* ===== חנוכה (2.12.2026): "8 נרות – 8 מתנות" – חנוכייה בראש מסך הבית ===== */
+.han{position:relative;overflow:hidden;isolation:isolate;margin:4px 0 14px;padding:18px 16px 16px;border-radius:26px;color:#fff;text-align:center;
+  background:radial-gradient(90% 70% at 50% 40%,rgba(255,190,70,.20),transparent 60%),radial-gradient(130% 90% at 50% 0%,#2C55C4 0%,#14307E 42%,#0A1846 100%);
+  border:1px solid rgba(246,199,68,.45);box-shadow:0 22px 50px -24px rgba(10,24,70,.85),inset 0 1px 0 rgba(255,255,255,.18)}
+.han.hidden{display:none}
+.han::before{content:"";position:absolute;inset:0;z-index:-1;opacity:.75;pointer-events:none;
+  background:radial-gradient(1.4px 1.4px at 12% 18%,#fff 98%,transparent),radial-gradient(1.2px 1.2px at 28% 8%,#FFE7A0 98%,transparent),radial-gradient(1.6px 1.6px at 83% 14%,#fff 98%,transparent),radial-gradient(1.1px 1.1px at 70% 30%,#cfe0ff 98%,transparent),radial-gradient(1.3px 1.3px at 92% 42%,#fff 98%,transparent),radial-gradient(1.2px 1.2px at 6% 48%,#FFE7A0 98%,transparent),radial-gradient(1px 1px at 40% 26%,#fff 98%,transparent),radial-gradient(1.2px 1.2px at 58% 6%,#fff 98%,transparent);
+  animation:hanTwinkle 4s ease-in-out infinite alternate}
+.han::after{content:"";position:absolute;left:8%;right:8%;bottom:-40px;height:90px;z-index:-1;background:radial-gradient(closest-side,rgba(255,196,80,.28),transparent);pointer-events:none}
+.hn-sky{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.hn-sky i{position:absolute;bottom:-8px;left:var(--x);width:calc(4px * var(--z));height:calc(4px * var(--z));border-radius:50%;background:#FFD36B;box-shadow:0 0 8px 2px rgba(255,190,60,.6);opacity:0;animation:hanRise 7s linear var(--t) infinite}
+.hn-top{position:relative}
+.hn-k{display:inline-block;padding:4px 12px;border-radius:999px;font-size:12.5px;font-weight:800;letter-spacing:.02em;color:#FFE08A;background:rgba(246,199,68,.14);border:1px solid rgba(246,199,68,.45)}
+.hn-top h3{margin:8px 0 2px;font-size:28px;font-weight:900;line-height:1.15;color:#fff;background:linear-gradient(180deg,#FFFFFF 30%,#FFE08A);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 10px rgba(255,200,80,.25))}
+.hn-top p{margin:0;font-size:15px;color:rgba(255,255,255,.86)}
+.hn-stage{max-width:470px;margin:2px auto 0}
+.hn-svg{display:block;width:100%;height:auto;fill:none;stroke:none;overflow:visible}
+.hn-floor{fill:rgba(0,0,0,.28)}
+.hn-body{filter:drop-shadow(0 0 7px rgba(246,199,68,.35))}
+/* נרות */
+.hk-c{fill:url(#hanC1)}.hk-c.c0{fill:url(#hanC0)}.hk-c.c2{fill:url(#hanC2)}
+.hk-tip{stroke:rgba(255,255,255,.45);stroke-width:1.2}
+.hk-wick{stroke:#2A1A0A;stroke-width:1.8;stroke-linecap:round}
+.hk-nb{fill:#0C1D55;stroke:rgba(246,199,68,.7);stroke-width:1.2}
+.hk-n{font:800 10px/1 system-ui,sans-serif;fill:rgba(255,255,255,.6)}
+.hk-arrow{fill:none;stroke:#FFD873;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;animation:hanArrow 1.2s ease-in-out infinite}
+.hk-on .hk-nb{fill:#F2B21C;stroke:#FFF1A8}.hk-on .hk-n{fill:#3A2400}
+.hk:not(.hk-on) .hk-fl{display:none}
+.hk-fl,.hk-o,.hk-i,.hk-glow{transform-box:view-box;transform-origin:0 0}
+.hk-on .hk-o{animation:hanFl var(--s) ease-in-out var(--d) infinite}
+.hk-on .hk-i{animation:hanFl calc(var(--s) * .8) ease-in-out var(--d) infinite reverse}
+.hk-on .hk-glow{animation:hanGlow calc(var(--s) * 1.7) ease-in-out var(--d) infinite}
+.hk-on .hk-c{filter:drop-shadow(0 -6px 8px rgba(255,170,60,.35))}
+.hk-off .hk-c{fill:rgba(255,255,255,.05);stroke:rgba(255,255,255,.28);stroke-width:1.2;stroke-dasharray:3 3}.hk-off .hk-tip{stroke:none}.hk-off .hk-wick{opacity:.25}.hk-off .hk-n{fill:rgba(255,255,255,.35)}.hk-off .hk-nb{stroke:rgba(255,255,255,.2)}
+.hk-miss .hk-c{fill:#6A7288}.hk-miss .hk-tip{stroke:rgba(255,255,255,.18)}.hk-miss .hk-wick{stroke:#0D0D12}
+.hk-miss .hk-n{fill:#D5DBEA}.hk-miss .hk-nb{fill:#3A4259;stroke:#8C95AD}
+.hk-smoke{fill:none;stroke:rgba(225,232,250,.8);stroke-width:2.8;stroke-linecap:round;stroke-dasharray:12 70;animation:hanSmoke 3.2s linear infinite}
+.hk-smoke.s2{animation-delay:1.6s;stroke-width:1.8}
+.hk-smoke.s0{stroke:rgba(200,210,235,.22);stroke-width:2;stroke-dasharray:none;animation:none}
+.han.lighting .hn-act{opacity:.35;pointer-events:none;transition:opacity .3s}
+.hk-now .hk-c{animation:hanNow 1.6s ease-in-out infinite}
+.hk-now .hk-n{fill:#FFE08A}.hk-now .hk-nb{stroke:#FFD873;stroke-width:2}
+.hk-ring{fill:rgba(255,214,102,.16);stroke:#FFD873;stroke-width:2.6;transform-box:fill-box;transform-origin:center;animation:hanRing 1.7s ease-out infinite}
+.hk[role=button]{cursor:pointer;outline:none}
+.hk[role=button]:hover .hk-c{filter:brightness(1.25)}
+.hk[role=button]:focus-visible .hk-c{stroke:#fff;stroke-width:2.5}
+.hk-ign .hk-fl{animation:hanIgn .75s cubic-bezier(.3,1.7,.5,1) both}
+.hk-ign .hk-glow{animation:hanFlash .9s ease-out both,hanGlow calc(var(--s) * 1.7) ease-in-out .9s infinite}
+.hk-oil .hk-n{fill:#9FE3FF}
+.hk-spark{fill:#FFF4C2;transform-box:fill-box;transform-origin:center;filter:drop-shadow(0 0 5px #FFC94A) drop-shadow(0 0 12px #FF9D1E)}
+.han.igniting .hk-sh .hk-glow{animation:hanFlash .7s ease-out}
+/* התקדמות וכפתורים */
+.hn-bar{margin:2px 0 0}
+.hn-goal{display:inline-flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;color:rgba(255,255,255,.78)}
+.hn-track{display:block;width:min(260px,70vw);height:7px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+.hn-track i{display:block;height:100%;width:calc(var(--p) * 100%);border-radius:inherit;background:linear-gradient(90deg,#F2B21C,#FFE27A);box-shadow:0 0 10px rgba(255,200,70,.7);transition:width .8s cubic-bezier(.2,1,.3,1)}
+.hn-act{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;margin-top:14px}
+.hn-act:empty{display:none}
+.hn-go{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 24px;border:0;border-radius:999px;cursor:pointer;font:inherit;font-size:16.5px;font-weight:800;color:#3A2400;
+  background:linear-gradient(180deg,#FFE88F,#F4B520 60%,#E29A0B);box-shadow:0 10px 26px -10px rgba(255,190,40,.9),inset 0 -3px 0 rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.6);animation:hanBtn 2.2s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
+.hn-go svg{width:21px;height:21px;fill:#FF7A00;stroke:#7A3A00;stroke-width:1.4}
+.hn-go:hover{filter:brightness(1.06)}.hn-go:active{transform:scale(.97)}
+.hn-go.gold{color:#0A1846;background:linear-gradient(180deg,#FFFFFF,#FFE27A 45%,#F2B21C)}
+.hn-go.gold svg{fill:none;stroke:#0A1846;stroke-width:2}
+.hn-oil{display:inline-flex;align-items:center;gap:10px;padding:7px 16px 7px 10px;border-radius:18px;cursor:pointer;font:inherit;color:#fff;text-align:start;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);-webkit-tap-highlight-color:transparent}
+.hn-oil:hover{background:rgba(255,255,255,.14)}
+.hn-oil b{display:block;font-size:14px}.hn-oil small{display:block;font-size:12.5px;color:rgba(255,255,255,.72)}
+.hn-jug{width:36px;height:36px;stroke:none;fill:none;flex:none}
+.hj-fl{transform-box:fill-box;transform-origin:50% 100%;animation:hanFl 1.2s ease-in-out infinite}
+html[data-theme="dark"] .han{border-color:rgba(246,199,68,.3);box-shadow:0 22px 50px -24px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.12)}
+@media (max-width:700px){
+  .han{padding:16px 10px 14px;border-radius:22px;margin:2px 0 12px}
+  .hn-top h3{font-size:24px}.hn-top p{font-size:14px}
+  .hn-act{flex-direction:column;align-items:stretch;padding:0 6px}
+  .hn-go{width:100%}
+  .hn-oil{justify-content:center}
+}
+/* חלון התיבה / פך שמן / הפרס הגדול */
+.han-pop .gift-card{position:relative;overflow:hidden;color:#fff;background:radial-gradient(120% 80% at 50% 0%,#2C55C4,#14307E 50%,#0A1846);border:1px solid rgba(246,199,68,.45)}
+.han-pop .hp-sky{position:absolute;inset:0;pointer-events:none;opacity:.7;background:radial-gradient(1.4px 1.4px at 15% 20%,#fff 98%,transparent),radial-gradient(1.2px 1.2px at 80% 12%,#FFE7A0 98%,transparent),radial-gradient(1.4px 1.4px at 88% 60%,#fff 98%,transparent),radial-gradient(1.2px 1.2px at 8% 70%,#cfe0ff 98%,transparent)}
+.han-pop .gift-t{position:relative;color:#FFE08A}
+.han-pop .gift-n{position:relative;color:#fff;font-size:17px;font-weight:700}
+.han-pop .gift-go{position:relative;background:rgba(255,255,255,.12);color:#fff}
+.han-pop .chest.chest{margin:34px auto 6px}
+.gift-wrap.out{opacity:0;transition:opacity .35s var(--ease)}
+.han-dlg{text-align:center}
+.han-dlg h3{margin:6px 0 6px}
+.han-dlg .row{justify-content:center;flex-wrap:wrap}
+.hd-jug{display:grid;place-items:center;width:88px;height:88px;margin:4px auto 2px;border-radius:50%;background:radial-gradient(circle,#2C55C4,#0A1846);box-shadow:0 0 0 4px rgba(246,199,68,.35),0 14px 30px -14px rgba(10,24,70,.8)}
+.hd-jug .hn-jug{width:56px;height:56px;animation:hanBob 2.4s ease-in-out infinite}
+.hd-lx{width:18px;height:18px;vertical-align:-4px}
+.han-final .hf-head{margin:0 0 12px;padding:16px 12px 14px;border-radius:18px;color:#fff;text-align:center;background:radial-gradient(120% 90% at 50% 0%,#2C55C4,#14307E 55%,#0A1846);border:1px solid rgba(246,199,68,.45)}
+.han-final .hf-head h3{margin:8px 0 2px;color:#FFE08A;font-size:24px}
+.han-final .hf-head p{margin:0;color:rgba(255,255,255,.85)}
+.hf-k{display:inline-block;padding:3px 11px;border-radius:999px;font-size:12px;font-weight:800;color:#FFE08A;background:rgba(246,199,68,.15);border:1px solid rgba(246,199,68,.45)}
+.hf-grid{display:grid;grid-template-columns:1fr;gap:8px;text-align:start}
+.hf-it{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:16px;cursor:pointer;font:inherit;color:var(--ink);text-align:start;background:var(--surface);border:2px solid var(--line);transition:border-color .2s,background .2s,transform .15s}
+.hf-it:hover{transform:translateY(-1px)}
+.hf-it.on{border-color:#E0A814;background:color-mix(in srgb,#F6C744 14%,var(--surface));box-shadow:0 10px 24px -16px rgba(224,168,20,.9)}
+.hf-ic{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#FFE08A;background:radial-gradient(circle at 35% 30%,#2C55C4,#0A1846)}
+.hf-ic svg{width:22px;height:22px}
+.hf-tx b{display:block;font-size:15px}.hf-tx small{display:block;font-size:12.5px;color:var(--muted);line-height:1.35}
+.hf-was{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.hf-was svg{width:15px;height:15px}
+.hf-it.on .hf-was{color:#B7791F}
+.han-final .hf-ok{min-width:160px;font-size:16px}
+@keyframes hanFl{0%,100%{transform:scale(1,1) skewX(0)}25%{transform:scale(.9,1.08) skewX(4deg)}50%{transform:scale(1.06,.93) skewX(-3deg)}75%{transform:scale(.95,1.05) skewX(2deg)}}
+@keyframes hanGlow{0%,100%{opacity:1}50%{opacity:.62}}
+@keyframes hanIgn{0%{transform:scale(0,0)}60%{transform:scale(1.35,1.5)}100%{transform:scale(1,1)}}
+@keyframes hanFlash{0%{opacity:0;transform:scale(.2)}35%{opacity:1;transform:scale(2.6)}100%{opacity:1;transform:scale(1)}}
+@keyframes hanSmoke{0%{stroke-dashoffset:0;opacity:0}15%{opacity:1}100%{stroke-dashoffset:-82;opacity:0}}
+@keyframes hanRing{0%{transform:scale(.7);opacity:.95}100%{transform:scale(1.55);opacity:0}}
+@keyframes hanNow{0%,100%{filter:brightness(1)}50%{filter:brightness(1.35) drop-shadow(0 0 6px rgba(255,214,102,.8))}}
+@keyframes hanRise{0%{transform:translateY(0) scale(.6);opacity:0}12%{opacity:.9}100%{transform:translateY(-360px) translateX(18px) scale(1);opacity:0}}
+@keyframes hanArrow{0%,100%{transform:translateY(0);opacity:.6}50%{transform:translateY(5px);opacity:1}}
+@keyframes hanTwinkle{from{opacity:.45}to{opacity:.9}}
+@keyframes hanBtn{0%,100%{box-shadow:0 10px 26px -10px rgba(255,190,40,.9),inset 0 -3px 0 rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.6)}50%{box-shadow:0 10px 34px -6px rgba(255,190,40,1),0 0 0 6px rgba(255,214,102,.16),inset 0 -3px 0 rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.6)}}
+@keyframes hanBob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-4px) rotate(3deg)}}
+@media (prefers-reduced-motion:reduce){
+  .han::before,.hn-sky i,.hk-on .hk-o,.hk-on .hk-i,.hk-on .hk-glow,.hk-smoke,.hk-ring,.hk-now .hk-c,.hn-go,.hj-fl,.hd-jug .hn-jug,.hk-ign .hk-fl,.hk-ign .hk-glow{animation:none}
+  .hn-sky{display:none}
+}

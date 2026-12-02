@@ -1251,3 +1251,80 @@ exports.shareReqNote = onDocumentWritten({ document: 'shares/{sid}/requests/{uid
     if (subs.length) await pushSendAll(pushLib(), subs, { title: `${name} רוצה ${after.want === 'view' ? 'לצפות במחברת' : 'לערוך איתך מחברת'}`, body: `"${shortT(title)}"${after.msg ? ' – ' + shortT(after.msg) : ''}\nלחצו כדי לאשר או לא`, tag: `req-${sid}-${uid}` });
   } catch (e) { console.warn('shareReq push', String(e && e.message).slice(0, 100)); }
 });
+
+// ===== חנוכה (2.12.2026, עמית): "8 נרות – 8 מתנות". כל ערב מדליקים נר באתר → תיבה עם לומיקס =====
+// אותה טבלה באתר (HAN_NIGHTS ב-app.js). לילה n = כמה ימים מהערב של הנר הראשון + 1 (שעון ישראל). יום אחרי הנר השמיני = יום לקבל את הפרס הגדול
+// wallet.hanuka = {y, lit:[n], oil:[n], done}: done = '' / 'perk:<id>' / 'lx' / 'some'
+const HAN_EVE = ['2026-12-04', '2027-12-24'];
+const HAN_NIGHTS = [10, 10, 15, 15, 20, 20, 25, 0], HAN_GELT = 30, HAN_OIL = 15, HAN_ALL_LX = 150, HAN_SOME_LX = 60;
+const HAN_PERKS = ['spcolors', 'spbg', 'funfont', 'accent', 'frame'];
+const HAN_ORD = ['', 'הראשון', 'השני', 'השלישי', 'הרביעי', 'החמישי', 'השישי', 'השביעי', 'השמיני'];
+function hanNow() {
+  const t = Date.parse(ilKey(0) + 'T12:00:00Z');
+  for (const e of HAN_EVE) { const d = Math.round((t - Date.parse(e + 'T12:00:00Z')) / 864e5); if (d >= 0 && d <= 8) return { y: +e.slice(0, 4), night: d + 1 }; }   // night 9 = היום שאחרי – רק פרס גדול ופך שמן
+  return null;
+}
+exports.hanuka = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async req => {
+  const uid = req.auth && req.auth.uid; if (!uid) throw new HttpsError('unauthenticated', 'login');
+  const h = hanNow(); if (!h) throw new HttpsError('failed-precondition', 'not-hanuka');
+  const data = req.data || {}, a = String(data.a || ''), ref = db.doc(`wallet/${uid}`);
+  if (!['light', 'oil', 'final'].includes(a)) throw new HttpsError('invalid-argument', 'bad-action');
+  const res = await db.runTransaction(async tx => {
+    const sn = await tx.get(ref); const w = sn.exists ? sn.data() : {};
+    const hn = w.hanuka && w.hanuka.y === h.y ? { ...w.hanuka } : { y: h.y, lit: [], oil: [], done: '' };
+    const lit = [...(hn.lit || [])], oil = [...(hn.oil || [])], now = Date.now(), log = [...(w.log || [])], extra = {};
+    let bal = w.bal || 0, got = 0, n = h.night, kind = a;
+    if (a === 'light') {
+      if (h.night > 8) throw new HttpsError('failed-precondition', 'over');
+      if (lit.includes(n)) throw new HttpsError('already-exists', 'lit');
+      lit.push(n);
+      if (HAN_NIGHTS[n - 1]) { got += HAN_NIGHTS[n - 1]; log.unshift({ t: 'han', a: HAN_NIGHTS[n - 1], at: now, n }); }
+      if (n === 1) { got += HAN_GELT; log.unshift({ t: 'hanGelt', a: HAN_GELT, at: now + 1 }); }   // דמי חנוכה
+    } else if (a === 'oil') {   // פך שמן: מדליק נר שפספסו (בלי המתנה של אותו ערב)
+      n = Math.round(+data.n);
+      if (!(n >= 1 && n <= 8 && n < h.night)) throw new HttpsError('invalid-argument', 'bad-night');
+      if (lit.includes(n)) throw new HttpsError('already-exists', 'lit');
+      if (bal < HAN_OIL) throw new HttpsError('failed-precondition', 'no-chalk');
+      bal -= HAN_OIL; lit.push(n); oil.push(n); log.unshift({ t: 'hanOil', a: -HAN_OIL, at: now, n });
+    } else {   // final: מהנר השמיני ועד היום שאחריו
+      if (h.night < 8) throw new HttpsError('failed-precondition', 'early');
+      if (hn.done) throw new HttpsError('already-exists', 'done');
+      const cnt = new Set(lit).size, owned = w.owned || [], pk = String(data.perk || '');
+      if (cnt === 8) {
+        if (pk) {
+          if (!HAN_PERKS.includes(pk) || owned.includes(pk)) throw new HttpsError('invalid-argument', 'bad-perk');
+          extra.owned = [...owned, pk]; hn.done = 'perk:' + pk; kind = 'perk'; log.unshift({ t: 'hanBig', a: 0, at: now, m: pk });
+        } else { got += HAN_ALL_LX; hn.done = 'lx'; kind = 'lx'; log.unshift({ t: 'hanBig', a: HAN_ALL_LX, at: now }); }
+      } else if (cnt >= 6) { got += HAN_SOME_LX; hn.done = 'some'; kind = 'some'; log.unshift({ t: 'hanBig', a: HAN_SOME_LX, at: now }); }
+      else throw new HttpsError('failed-precondition', 'few');
+    }
+    hn.lit = lit.sort((x, y) => x - y); hn.oil = oil;
+    tx.set(ref, { ...w, ...extra, bal: bal + got, total: (w.total || 0) + got, hanuka: hn, log: log.slice(0, 20) });
+    return { got, n, kind, hanuka: hn, bal: bal + got };
+  });
+  walletCache.delete(uid);
+  // hanStats/all – רק מספרים (כמה הדליקו כל נר, כמה פכי שמן, איזה פרס גדול). רק השרת כותב, רק מנהלים קוראים. בעל האתר לא נספר
+  if (!isOwner(req.auth.token)) {
+    const inc = FieldValue.increment, up = { last: Date.now() };
+    if (a === 'light') up.lit = { [res.n]: inc(1) };
+    else if (a === 'oil') { up.oil = inc(1); up.oilN = { [res.n]: inc(1) }; }
+    else up.final = { [res.kind === 'perk' ? res.hanuka.done.slice(5) : res.kind]: inc(1) };
+    await db.doc('hanStats/all').set(up, { merge: true }).catch(e => console.warn('hanStats', String(e && e.message).slice(0, 80)));
+  }
+  return { got: res.got, hanuka: res.hanuka, bal: res.bal };
+});
+// כל ערב בחנוכה ב-17:00: למי שעוד לא הדליק את הנר של הערב (רק מי שהפעיל תזכורות)
+exports.pushHanuka = onSchedule({ schedule: '0 17 * 12 *', timeZone: 'Asia/Jerusalem', region: 'europe-west1', secrets: [VAPID_PRIVATE], timeoutSeconds: 300 }, async () => {
+  const h = hanNow(); if (!h || h.night > 8) return;
+  const wp = pushLib(), { n, byUid } = await pushDevices();
+  let users = 0, sent = 0;
+  for (const [uid, subs] of Object.entries(byUid)) {
+    try {
+      const w = (await db.doc(`wallet/${uid}`).get()).data() || {}, hn = w.hanuka && w.hanuka.y === h.y ? w.hanuka : {};
+      if ((hn.lit || []).includes(h.night)) continue;
+      users++;
+      sent += await pushSendAll(wp, subs, { title: h.night === 1 ? 'חג חנוכה שמח!' : `נר ${h.night} של חנוכה`, body: `הנר ${HAN_ORD[h.night]} מחכה לך – בוא להדליק ולפתוח את התיבה`, tag: 'han-' + h.y + '-' + h.night });
+    } catch (e) { console.warn('pushHanuka', uid.slice(0, 6), String(e && e.message).slice(0, 100)); }
+  }
+  console.log('pushHanuka', JSON.stringify({ devices: n, users, sent, night: h.night }));
+});

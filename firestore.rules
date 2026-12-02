@@ -108,6 +108,10 @@ service cloud.firestore {
     match /shopStats/{id} {
       allow get: if isAdmin();
     }
+    // חנוכה (2.12.2026): כמה הדליקו כל נר / פך שמן / פרס גדול – רק השרת כותב, רק מנהלים קוראים
+    match /hanStats/{id} {
+      allow get: if isAdmin();
+    }
     match /aiQuota/{id} {
       allow get: if id == '_site' && isAdmin();
     }

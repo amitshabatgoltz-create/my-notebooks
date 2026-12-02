@@ -4042,7 +4042,7 @@ function schoolDialog() {
 }
 function renderHome() {
   renderStats(); homeAskChips(); try { homeCustomApply(); } catch (e) { console.warn('home custom', e); }
-  morningPaint();
+  morningPaint(); hanPaint();
   homeFirstPaint();
   schoolPaint(); pwaPaint(); pushPopSoon(); newsPopSoon();
   $('homeNotesN').textContent = notebooks.length === 1 ? 'מחברת אחת' : notebooks.length ? `${notebooks.length} מחברות` : 'כל המחברות במקום אחד';
@@ -4128,7 +4128,7 @@ function moHols() {
   return SCHOOL_HOLS.map(h => h.summer && elem ? { ...h, s: '2027-07-01' } : h);
 }
 function hanukkahNow() {
-  for (const eve of HANUKKAH_EVE) { const d = -daysUntil(eve); if (d >= 0 && d <= 8) return { night: Math.min(8, d + 1), last: d === 8 }; }
+  for (const eve of HANUKKAH_EVE) { const d = -daysUntil(eve); if (d >= 0 && d <= 8) return { night: Math.min(8, d + 1), last: d === 8, y: +eve.slice(0, 4) }; }
   return null;
 }
 function moArt(kind, n) {
@@ -11378,7 +11378,7 @@ const SHOP = [
   { id: 'hb_space', g: 'home', p: 200, t: 'עיצוב שלם חלל למסך הבית' }, { id: 'hb_forest', g: 'home', p: 200, t: 'עיצוב שלם יער למסך הבית' }, { id: 'hb_photo', g: 'home', p: 150, t: 'תמונה שלי לרקע' },
 ];
 const SKINS = { gold: '#C98A04', chalk: '#2F7D5B', sunset: '#EE5A4F', ocean: '#0B86B5' };
-const EARN_TX = { gift: 'מתנה מעמית', friendBack: 'על החברים שכבר הבאת', day: 'כניסה יומית', big: 'פרס גדול ברצף', ocr: 'צילום לוח', nb: 'כתבת במחברת', friend: 'חבר הצטרף מהקישור שלך', ask: 'שאלת את העוזר', quest: 'השלמת את היום שלך!', fc: 'הכנת כרטיסיות', sum: 'עשית סיכום', pr: 'עשית דף תרגול' };
+const EARN_TX = { gift: 'מתנה מעמית', friendBack: 'על החברים שכבר הבאת', day: 'כניסה יומית', big: 'פרס גדול ברצף', ocr: 'צילום לוח', nb: 'כתבת במחברת', friend: 'חבר הצטרף מהקישור שלך', ask: 'שאלת את העוזר', quest: 'השלמת את היום שלך!', fc: 'הכנת כרטיסיות', sum: 'עשית סיכום', pr: 'עשית דף תרגול', han: 'נר חנוכה', hanGelt: 'דמי חנוכה', hanOil: 'פך שמן', hanBig: 'פרס חנוכה' };
 // משימות היום – אותה רשימה כמו QUEST_KINDS בשרת. day = נכנסת היום (קורה לבד)
 // (24.11.2026) המשימות מתחלפות כל יום – אותה טבלה בשרת (QUEST_PAIRS). 'day' תמיד ראשון
 // (25.11.2026) משימה נספרת רק כשבאמת סיימו (הכניסו למחברת / עברו על כרטיסיות). השרת בודק שה-AI באמת הכין את זה היום
@@ -11435,12 +11435,13 @@ function walletPaint(prev) {
   if (!wallet) { b.classList.add('hidden'); return; }
   b.classList.remove('hidden');
   const now = wallet.bal || 0, was = prev ? prev.bal || 0 : now, got = now - was;
+  if (got > 0 && burstHold) { burstHold.push([got, was, now]); hanPaint(); return; }   // חנוכה: הלומיקס מחכים עד שפותחים את התיבה
   if (got > 0) {
     const t = (wallet.log && wallet.log[0] && wallet.log[0].t) || '', gm = t === 'gift' && wallet.log[0].m;
     chalkBurst(got, gm ? 'מתנה מ' + gm : (EARN_TX[t] || ''), t === 'quest' || t === 'big' || t === 'friend', was, now);
     track('chalk_earn', { n: got, t });
   } else $('chalkN').textContent = now.toLocaleString('he-IL');
-  earnTagsPaint(); giftPaint();
+  earnTagsPaint(); giftPaint(); hanPaint();
 }
 // (1.12.2026, עמית) מתנה שמחכה: קופסה באמצע המסך, "לחץ כדי לקבל" → השרת (giftClaim) מוסיף את הלומיקס
 let giftCall = null, giftBusy = false;
@@ -11466,6 +11467,247 @@ function giftPaint() {
     giftBusy = false;
   };
 }
+/* ===== חנוכה (2.12.2026, עמית): "8 נרות – 8 מתנות". חנוכייה גדולה בראש מסך הבית; כל ערב מדליקים נר → תיבה עם לומיקס.
+   נר שפספסו נשאר כבוי (עשן) – אפשר להדליק אותו ב"פך שמן" (15 לומיקס, בלי המתנה של אותו ערב). כל ה-8 = פרס לתמיד מהחנות, 6–7 = 60 לומיקס.
+   השרת (exports.hanuka) סופר ונותן; wallet.hanuka = {y, lit, oil, done}. התזכורת בערב: pushHanuka ===== */
+// אותה טבלה בשרת (HAN_NIGHTS ב-functions/index.js)
+const HAN_NIGHTS = [10, 10, 15, 15, 20, 20, 25, 0], HAN_GELT = 30, HAN_OIL = 15, HAN_ALL_LX = 150, HAN_SOME_LX = 60;
+const HAN_ORD = ['', 'הראשון', 'השני', 'השלישי', 'הרביעי', 'החמישי', 'השישי', 'השביעי', 'השמיני'];
+const HAN_X = [36, 72, 108, 144, 216, 252, 288, 324];   // מקום הנרות משמאל לימין; נר 1 הכי ימני
+let hanCall = null, hanBusy = false, hanForce = null, hanLocal = false, burstHold = null;
+// night: 1..8, ו-9 = היום שאחרי הנר השמיני (רק לקבל את הפרס הגדול)
+function hanState() {
+  const t = hanForce || hanukkahNow(); if (!t) return null;
+  const night = hanForce ? hanForce.night : (t.last ? 9 : t.night), y = t.y || 2026;
+  const h = wallet && wallet.hanuka && wallet.hanuka.y === y ? wallet.hanuka : {};
+  return { night, y, lit: (h.lit || []).map(Number), oil: (h.oil || []).map(Number), done: h.done || '' };
+}
+const hanSt = (s, n) => s.lit.includes(n) ? 'on' : n < s.night ? 'miss' : n === s.night ? 'now' : 'off';
+function hanMenorah(s) {
+  let arms = '';
+  for (let i = 1; i <= 4; i++) arms += `<path d="M${180 - 36 * i} 94A${36 * i} ${20 + 15 * i} 0 0 0 ${180 + 36 * i} 94"/>`;
+  const cup = (x, y) => `<path class="hn-cup" d="M${x - 11} ${y}h22l-4 8h-14z"/>`;
+  const flame = big => `<circle class="hk-glow" cx="0" cy="-12" r="${big ? 30 : 26}" fill="url(#hanGlow)"/>
+    <path class="hk-o" d="M0 0C-7.5-5-8-14.5 0-28C8-14.5 7.5-5 0 0z" fill="url(#hanFl)"/><path class="hk-i" d="M0-1.5C-3.4-4-3.6-9 0-15.5C3.6-9 3.4-4 0-1.5z" fill="#FFFBE6"/>`;
+  let candles = '';
+  for (let n = 1; n <= 8; n++) {
+    const x = HAN_X[8 - n], st = hanSt(s, n), oil = s.oil.includes(n), click = st === 'miss' || st === 'now';
+    const lbl = st === 'miss' ? `נר ${n} – כבוי. להדליק עם פך שמן` : st === 'now' ? `נר ${n} – להדליק` : `נר ${n}`;
+    candles += `<g class="hk hk-${st}${oil ? ' hk-oil' : ''}" data-n="${n}" style="--d:${((n * .23) % 1).toFixed(2)}s;--s:${(1.1 + (n % 3) * .17).toFixed(2)}s"${click ? ` role="button" tabindex="0" aria-label="${lbl}"` : ''}>
+      ${st === 'now' ? `<circle class="hk-ring" cx="${x}" cy="46" r="20"/><path class="hk-arrow" d="M${x - 5} 8l5 6 5-6"/>` : ''}
+      <rect class="hk-c c${n % 3}" x="${x - 6.5}" y="56" width="13" height="34" rx="2.5"/><path class="hk-tip" d="M${x - 6.5} 60h13"/>
+      <path class="hk-wick" d="M${x} 56v-5"/>
+      <g transform="translate(${x} 51)"><g class="hk-fl">${flame()}</g></g>
+      ${st === 'miss' ? `<path class="hk-smoke s0" d="M${x} 48c-4-5 4-8 0-13s4-8 0-13"/><path class="hk-smoke" d="M${x} 48c-5-6 5-10 0-16s5-10 0-16"/><path class="hk-smoke s2" d="M${x} 48c-5-6 5-10 0-16s5-10 0-16"/>` : ''}
+      <circle class="hk-nb" cx="${x}" cy="109" r="8"/><text class="hk-n" x="${x}" y="112.6" text-anchor="middle">${n}</text>
+      ${click ? `<rect class="hk-hit" x="${x - 18}" y="0" width="36" height="122" fill="transparent"/>` : ''}
+    </g>`;
+  }
+  return `<svg class="hn-svg" viewBox="0 -14 360 228" role="img" aria-label="חנוכייה: ${s.lit.length} נרות דולקים מתוך 8">
+    <defs>
+      <linearGradient id="hanGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3B0"/><stop offset=".35" stop-color="#F6C744"/><stop offset=".75" stop-color="#D89A12"/><stop offset="1" stop-color="#9A6200"/></linearGradient>
+      <linearGradient id="hanGoldH" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9A6200"/><stop offset=".3" stop-color="#F6C744"/><stop offset=".5" stop-color="#FFF6C8"/><stop offset=".7" stop-color="#F0B52A"/><stop offset="1" stop-color="#9A6200"/></linearGradient>
+      <radialGradient id="hanGlow"><stop offset="0" stop-color="#FFE9A0" stop-opacity=".95"/><stop offset=".35" stop-color="#FFB547" stop-opacity=".45"/><stop offset="1" stop-color="#FF8A00" stop-opacity="0"/></radialGradient>
+      <linearGradient id="hanFl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FF5A1F"/><stop offset=".35" stop-color="#FF9D1E"/><stop offset=".75" stop-color="#FFD04A"/><stop offset="1" stop-color="#FFF2B0"/></linearGradient>
+      <linearGradient id="hanC0" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2F6FE0"/><stop offset=".45" stop-color="#7FB2FF"/><stop offset="1" stop-color="#1F4FB8"/></linearGradient>
+      <linearGradient id="hanC1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#D9E4F7"/><stop offset=".45" stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9C9E6"/></linearGradient>
+      <linearGradient id="hanC2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#D19A12"/><stop offset=".45" stop-color="#FFE38A"/><stop offset="1" stop-color="#B07C05"/></linearGradient>
+    </defs>
+    <ellipse class="hn-floor" cx="180" cy="209" rx="80" ry="6"/>
+    <g class="hn-body" fill="none" stroke="url(#hanGold)" stroke-width="7" stroke-linecap="round">${arms}<path d="M180 58V190"/></g>
+    <g class="hn-shine" fill="none" stroke="#FFF7D0" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round">${[1, 2, 3, 4].map(i => `<path d="M${182 - 36 * i} 97A${36 * i - 2} ${18 + 15 * i} 0 0 0 176 ${112 + 15 * i}"/>`).join('')}</g>
+    <g fill="url(#hanGoldH)" stroke="#7A4A00" stroke-width="1">
+      <path d="M180 184C168 190 156 194 146 200H214C204 194 192 190 180 184Z"/><rect x="132" y="199" width="96" height="9" rx="4.5"/>
+      <ellipse cx="180" cy="128" rx="9" ry="5"/><ellipse cx="180" cy="160" rx="7" ry="4"/><circle cx="180" cy="96" r="7"/>
+      ${HAN_X.map(x => cup(x, 88)).join('')}${cup(180, 52)}
+    </g>
+    <g class="hk hk-on hk-sh" style="--d:.4s;--s:1.3s">
+      <rect class="hk-c c1" x="173.5" y="20" width="13" height="32" rx="2.5"/><path class="hk-wick" d="M180 20v-5"/>
+      <g transform="translate(180 15)"><g class="hk-fl">${flame(true)}</g></g>
+    </g>
+    ${candles}
+  </svg>`;
+}
+let hanJugN = 0;
+const hanJug = () => { const u = 'hj' + (++hanJugN); return `<svg class="hn-jug" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F0C27A"/><stop offset="1" stop-color="#8A4E1C"/></linearGradient></defs>
+  <path d="M24 12h16v6l-2 3c8 4 13 12 13 21 0 11-8 18-19 18S13 53 13 42c0-9 5-17 13-21l-2-3z" fill="url(#${u})" stroke="#5A2E0A" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M40 26c6-2 10 2 9 7" fill="none" stroke="#5A2E0A" stroke-width="2.6" stroke-linecap="round"/><path d="M20 40h24" stroke="#F6C744" stroke-width="3" stroke-linecap="round"/>
+  <path class="hj-fl" d="M32 10c-3.5-3-2.5-6.5 0-9.5 2.5 3 3.5 6.5 0 9.5z" fill="#FFB020"/></svg>`; };
+function hanPaint() {
+  const el = $('hanuka'); if (!el || hanBusy) return;
+  const s = me && hanState();
+  if (!s) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  el.classList.remove('hidden');
+  const { night, lit, done } = s, cnt = lit.length, tonight = night <= 8 && !lit.includes(night);
+  const missed = []; for (let n = 1; n < Math.min(night, 9); n++) if (!lit.includes(n)) missed.push(n);
+  const finalOk = !done && cnt >= 6 && (night === 9 || lit.includes(8));
+  let title, sub;
+  if (night === 9) { title = done ? 'חנוכה שמח!' : finalOk ? 'הפרס הגדול מחכה לך' : 'חנוכה נגמר'; sub = done ? 'קיבלת את הפרס הגדול של חנוכה ✓' : finalOk ? `הדלקת ${cnt} מתוך 8 נרות` : `הדלקת ${cnt} מתוך 8 נרות. בשנה הבאה – כל השמונה!`; }
+  else {
+    title = `נר ${night} מתוך 8`;
+    sub = tonight ? (night === 1 ? `הערב בתיבה: ${HAN_NIGHTS[0]} לומיקס + ${HAN_GELT} דמי חנוכה` : night === 8 ? 'הנר האחרון – ואחריו הפרס הגדול' : `הערב בתיבה: ${HAN_NIGHTS[night - 1]} לומיקס`)
+      : done ? 'קיבלת את הפרס הגדול של חנוכה ✓' : night === 8 ? 'כל הכבוד! עכשיו הפרס הגדול' : `הנר של הערב דולק ✓ מחר: ${HAN_NIGHTS[night] ? HAN_NIGHTS[night] + ' לומיקס' : 'הנר האחרון'}`;
+  }
+  const goal = cnt === 8 ? 'כל 8 הנרות דולקים!' : `${cnt} מתוך 8 דולקים · כל ה-8 = פרס לתמיד`;
+  el.innerHTML = `<div class="hn-sky" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="--x:${(i * 37 + 5) % 100}%;--t:${((i * .61) % 6).toFixed(2)}s;--z:${(.6 + (i % 4) * .25).toFixed(2)}"></i>`).join('')}</div>
+    <div class="hn-top"><span class="hn-k">8 נרות – 8 מתנות</span><h3>${title}</h3><p>${sub}</p></div>
+    <div class="hn-stage">${hanMenorah(s)}</div>
+    <div class="hn-bar"><span class="hn-goal"><span class="hn-track"><i style="--p:${cnt / 8}"></i></span>${goal}</span></div>
+    <div class="hn-act">${tonight ? `<button type="button" class="hn-go" data-h="light"><svg aria-hidden="true"><use href="#i-flame"/></svg>${night === 1 ? 'להדליק את הנר הראשון' : 'להדליק את הנר של הערב'}</button>` : ''}
+      ${finalOk ? `<button type="button" class="hn-go gold" data-h="final"><svg aria-hidden="true"><use href="#i-gift"/></svg>לפרס הגדול</button>` : ''}
+      ${missed.length && !done ? `<button type="button" class="hn-oil" data-h="oil">${hanJug()}<span><b>${missed.length === 1 ? `פספסת את נר ${missed[0]}` : `פספסת ${missed.length} נרות`}</b><small>פך שמן מדליק שוב · ${HAN_OIL} לומיקס</small></span></button>` : ''}</div>`;
+  el.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { const h = b.dataset.h; if (h === 'light') hanLight(); else if (h === 'final') hanFinal(); else hanOil(missed[missed.length - 1]); });
+  el.querySelectorAll('.hk[role=button]').forEach(g => { const go = () => g.classList.contains('hk-now') ? hanLight() : hanOil(+g.dataset.n); g.onclick = go; g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
+}
+// ניצוץ קטן עף מהשמש אל הנר, ואז הנר נדלק
+function hanIgnite(n) {
+  return new Promise(res => {
+    const svg = document.querySelector('#hanuka .hn-svg'), g = svg && svg.querySelector(`.hk[data-n="${n}"]`);
+    if (!g) return res();
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, x = HAN_X[8 - n];
+    const on = () => { g.classList.remove('hk-now', 'hk-miss', 'hk-off'); g.classList.add('hk-on', 'hk-ign'); g.querySelectorAll('.hk-ring,.hk-smoke,.hk-hit').forEach(e => e.remove()); g.removeAttribute('role'); g.removeAttribute('tabindex'); setTimeout(res, reduce ? 0 : 800); };
+    if (reduce || !svg.animate) return on();
+    $('hanuka').classList.add('igniting');
+    const sp = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); sp.setAttribute('class', 'hk-spark'); sp.setAttribute('r', '6'); sp.setAttribute('cx', '180'); sp.setAttribute('cy', '2'); svg.appendChild(sp);
+    const dx = x - 180, dy = 44;
+    sp.animate([{ transform: 'translate(0px,0px) scale(.6)', opacity: 0 }, { transform: `translate(${dx * .5}px,-30px) scale(1.3)`, opacity: 1, offset: .45 }, { transform: `translate(${dx}px,${dy}px) scale(.8)`, opacity: 1 }],
+      { duration: 760, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'forwards' }).onfinish = () => { sp.remove(); $('hanuka').classList.remove('igniting'); on(); };
+  });
+}
+// תיבה באמצע המסך (כמו המתנה). open() קורה בלחיצה – ואז הלומיקס עפים למונה
+function hanChestPop({ title, sub, tap = 'לחצו על התיבה', big = false, open }) {
+  return new Promise(done => {
+    document.querySelector('.gift-wrap')?.remove();
+    const w = document.createElement('div'); w.className = 'gift-wrap han-pop';
+    w.innerHTML = `<div class="gift-card" role="dialog" aria-label="${esc(title)}"><div class="hp-sky" aria-hidden="true"></div>
+      <button type="button" class="chest${big ? ' big' : ''}" aria-label="לפתוח את התיבה"><span class="ch-rays"></span><span class="ch-shadow"></span>${chestArt()}<span class="ch-gem"></span><span class="ch-glow"></span><span class="ch-flash"></span><i class="ch-sp s1"></i><i class="ch-sp s2"></i><i class="ch-sp s3"></i><i class="ch-sp s4"></i></button>
+      <b class="gift-t">${esc(title)}</b>${sub ? `<span class="gift-n">${sub}</span>` : ''}<span class="gift-go">${esc(tap)}</span></div>`;
+    document.body.appendChild(w);
+    const chest = w.querySelector('.chest'); let busy = false;
+    chest.onclick = async () => {
+      if (busy) return; busy = true; const go = w.querySelector('.gift-go'); go.textContent = 'פותח...';
+      chest.classList.add('charge'); setTimeout(() => chest.classList.add('open'), 480);
+      let ok = true; try { if (open) await open(); } catch (e) { ok = false; console.warn('hanuka chest', e); }
+      if (!ok) { chest.classList.remove('charge', 'open'); go.textContent = 'לא הצליח – לחצו שוב'; busy = false; return; }
+      const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setTimeout(() => window.Motion?.confetti?.(chest), rm ? 0 : 700);
+      setTimeout(() => { w.classList.add('out'); done(); setTimeout(() => w.remove(), 380); }, rm ? 300 : 2000);   // done() כשהתיבה נעלמת – ואז הלומיקס עפים למונה
+    };
+  });
+}
+function hanReleaseBurst(why, big) {
+  const q = burstHold; burstHold = null; if (!q || !q.length) return;
+  const got = q.reduce((a, x) => a + x[0], 0), from = q[0][1], to = q[q.length - 1][2];
+  chalkBurst(got, why, big, from, to);
+}
+async function hanServer(data) {
+  if (hanLocal) {   // בדיקה מקומית: מדמים את השרת
+    await new Promise(r => setTimeout(r, 500));
+    const s = hanState(), h = { y: s.y, lit: [...s.lit], oil: [...s.oil], done: s.done }, prev = wallet, owned = [...(wallet.owned || [])];
+    let got = 0, bal = wallet.bal || 0;
+    if (data.a === 'light') { h.lit.push(s.night); got = HAN_NIGHTS[s.night - 1] + (s.night === 1 ? HAN_GELT : 0); }
+    else if (data.a === 'oil') { if (bal < HAN_OIL) throw new Error('no-chalk'); bal -= HAN_OIL; h.lit.push(data.n); h.oil.push(data.n); }
+    else if (h.lit.length === 8) { if (data.perk) { owned.push(data.perk); h.done = 'perk:' + data.perk; } else { got = HAN_ALL_LX; h.done = 'lx'; } }
+    else { got = HAN_SOME_LX; h.done = 'some'; }
+    h.lit.sort((a, b) => a - b); wallet = { ...wallet, bal: bal + got, owned, hanuka: h }; walletPaint(prev);
+    return { got, hanuka: h };
+  }
+  if (!hanCall) hanCall = httpsCallable(getFunctions(fb, 'europe-west1'), 'hanuka', { timeout: 20000 });
+  await appCheckReady.catch(() => {});
+  return (await hanCall(data)).data;
+}
+async function hanLight() {
+  const s = hanState(); if (!s || hanBusy || s.night > 8 || s.lit.includes(s.night)) return;
+  const n = s.night; hanBusy = true; burstHold = []; $('hanuka').classList.add('lighting');
+  track('han_light', { n });
+  const call = hanServer({ a: 'light' }).then(r => ({ r }), e => ({ e }));
+  await hanIgnite(n);
+  const { r, e } = await call;
+  $('hanuka').classList.remove('lighting');
+  if (e) { hanBusy = false; hanReleaseBurst(); console.warn('hanuka', e); toast(/lit/.test(String(e.message)) ? 'הנר של הערב כבר דולק ✓' : 'לא הצלחתי להדליק, נסו שוב'); hanPaint(); return; }
+  if (n === 8) { hanBusy = false; hanReleaseBurst(); hanPaint(); window.Motion?.confetti?.(document.querySelector('#hanuka .hn-stage')); setTimeout(hanFinal, 900); return; }
+  const got = (r && r.got) || HAN_NIGHTS[n - 1] + (n === 1 ? HAN_GELT : 0);
+  await new Promise(x => setTimeout(x, 350));
+  await hanChestPop({ title: n === 1 ? 'הנר הראשון דולק!' : `נר ${n} דולק!`, sub: `<svg aria-hidden="true"><use href="#i-lumix"/></svg>${got} לומיקס${n === 1 ? ' (כולל דמי חנוכה)' : ''}`, big: n === 1 || n === 7 });
+  hanBusy = false; hanReleaseBurst(n === 1 ? 'נר ראשון + דמי חנוכה' : `נר ${n} של חנוכה`, n === 1 || n === 7); hanPaint();
+}
+function hanOil(n) {
+  const s = hanState(); if (!s || hanBusy || !n || s.lit.includes(n) || n >= s.night) return;
+  const bal = (wallet && wallet.bal) || 0, enough = bal >= HAN_OIL;
+  track('han_oil_open', { n });
+  dialog(d => {
+    d.classList.add('han-dlg');
+    d.innerHTML = `<div class="hd-jug">${hanJug()}</div><h3>פך שמן לנר ${n}</h3>
+      <p>הנר ${HAN_ORD[n]} כבה כי פספסת את הערב שלו. פך שמן מדליק אותו שוב – וככה אפשר עדיין להגיע לכל ה-8 ולפרס הגדול.</p>
+      <p class="muted-s">המתנה של אותו ערב כבר לא חוזרת.</p>`;
+    const row = document.createElement('div'); row.className = 'row';
+    const ok = document.createElement('button'); ok.className = 'btn btn-primary'; ok.disabled = !enough;
+    ok.innerHTML = enough ? `להדליק ב-${HAN_OIL} <svg class="hd-lx" aria-hidden="true"><use href="#i-lumix"/></svg>` : `חסרים לך ${HAN_OIL - bal} לומיקס`;
+    const no = document.createElement('button'); no.className = 'btn btn-ghost'; no.textContent = 'לא עכשיו'; no.onclick = closeDialog;
+    ok.onclick = async () => {
+      closeDialog(); hanBusy = true; track('han_oil', { n });
+      const call = hanServer({ a: 'oil', n }).then(r => ({ r }), e => ({ e }));
+      await hanIgnite(n); const { e } = await call; hanBusy = false;
+      if (e) { toast(/no-chalk/.test(String(e.message)) ? 'אין מספיק לומיקס' : 'לא הצלחתי להדליק, נסו שוב'); hanPaint(); return; }
+      toast(`נר ${n} דולק שוב ✓`); hanPaint();
+    };
+    row.append(ok, no); d.appendChild(row);
+  });
+}
+function hanFinal() {
+  const s = hanState(); if (!s || s.done || hanBusy) return;
+  const cnt = s.lit.length;
+  if (cnt < 6) return;
+  track('han_final_open', { cnt });
+  if (cnt < 8) {   // 6–7 נרות: פרס ניחומים, ואפשר עוד להשלים עם פך שמן
+    const miss = [1, 2, 3, 4, 5, 6, 7, 8].filter(n => !s.lit.includes(n) && n < s.night);
+    dialog(d => {
+      d.classList.add('han-dlg');
+      d.innerHTML = `<div class="hd-jug">${hanJug()}</div><h3>הדלקת ${cnt} מתוך 8 נרות</h3><p>מגיע לך פרס של ${HAN_SOME_LX} לומיקס.</p>${miss.length ? `<p class="muted-s">רוצה את הפרס לתמיד? עוד ${miss.length === 1 ? 'פך שמן אחד' : miss.length + ' פכי שמן'} (${miss.length * HAN_OIL} לומיקס) וכל ה-8 דולקים.</p>` : ''}`;
+      const row = document.createElement('div'); row.className = 'row';
+      const ok = document.createElement('button'); ok.className = 'btn btn-primary'; ok.textContent = `לקבל ${HAN_SOME_LX} לומיקס`;
+      ok.onclick = () => { closeDialog(); hanBusy = true; burstHold = []; track('han_final', { lx: HAN_SOME_LX }); hanChestPop({ title: 'פרס חנוכה', sub: `<svg aria-hidden="true"><use href="#i-lumix"/></svg>${HAN_SOME_LX} לומיקס`, open: () => hanServer({ a: 'final' }) }).then(() => { hanBusy = false; hanReleaseBurst('פרס חנוכה', true); hanPaint(); }); };
+      row.append(ok);
+      if (miss.length) { const o = document.createElement('button'); o.className = 'btn btn-ghost'; o.textContent = 'להשלים עם פך שמן'; o.onclick = () => { closeDialog(); setTimeout(() => hanOil(miss[0]), 250); }; row.append(o); }
+      d.appendChild(row);
+    });
+    return;
+  }
+  const left = SHOP.filter(it => it.g === 'perk' && !perkHas(it.n));
+  if (!left.length) {
+    hanBusy = true; burstHold = []; track('han_final', { lx: HAN_ALL_LX });
+    hanChestPop({ title: 'כל 8 הנרות דולקים!', sub: `יש לך כבר את כל הפרסים – אז <svg aria-hidden="true"><use href="#i-lumix"/></svg>${HAN_ALL_LX} לומיקס`, big: true, open: () => hanServer({ a: 'final' }) })
+      .then(() => { hanBusy = false; hanReleaseBurst('פרס חנוכה', true); hanPaint(); });
+    return;
+  }
+  let pick = left[0].id;
+  dialog(d => {
+    d.classList.add('han-dlg', 'han-final');
+    d.innerHTML = `<div class="hf-head"><span class="hf-k">8 מתוך 8</span><h3>כל הנרות דולקים!</h3><p>בחרו פרס אחד – שלכם לתמיד</p></div>
+      <div class="hf-grid">${left.map((it, i) => `<button type="button" class="hf-it${i ? '' : ' on'}" data-id="${it.id}" aria-pressed="${i ? 'false' : 'true'}"><span class="hf-ic"><svg aria-hidden="true"><use href="#i-${it.ic}"/></svg></span><span class="hf-tx"><b>${esc(it.t.replace(/ – לתמיד$/, ''))}</b><small>${esc(it.s)}</small></span><span class="hf-was">שווה ${it.p}<svg aria-hidden="true"><use href="#i-lumix"/></svg></span></button>`).join('')}</div>`;
+    const row = document.createElement('div'); row.className = 'row';
+    const ok = document.createElement('button'); ok.className = 'btn btn-primary hf-ok'; ok.textContent = 'זה שלי!';
+    row.append(ok); d.appendChild(row);
+    d.querySelectorAll('.hf-it').forEach(b => b.onclick = () => { pick = b.dataset.id; d.querySelectorAll('.hf-it').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); });
+    ok.onclick = async () => {
+      ok.disabled = true; ok.innerHTML = '<span class="bd-wait"></span>';
+      try { await hanServer({ a: 'final', perk: pick }); }
+      catch (e) { console.warn('hanuka final', e); ok.disabled = false; ok.textContent = 'זה שלי!'; toast('לא הצלחתי, נסו שוב'); return; }
+      const it = SHOP.find(x => x.id === pick); track('han_final', { perk: pick });
+      closeDialog(); refApply();
+      setTimeout(() => hanChestPop({ title: `${it.t.replace(/ – לתמיד$/, '')} – שלך לתמיד!`, sub: esc(it.s), big: true }), 300);
+    };
+  });
+}
+if (location.hostname === 'localhost') window.__hanTest = (night = 1, lit = [], what = 'card', o = {}) => {   // רק לבדיקה מקומית
+  me = me || { uid: 'localtest', displayName: 'עמית שבת', metadata: {} };
+  hanForce = { night, y: 2026 }; hanLocal = true; hanBusy = false; burstHold = null;
+  wallet = { bal: o.bal ?? 120, owned: o.owned || [], log: [], hanuka: { y: 2026, lit, oil: o.oil || [], done: o.done || '' } };
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden'); if ($('home').classList.contains('hidden')) showTab('home');
+  walletPaint(null); hanPaint();
+  document.getElementById('hanuka').scrollIntoView({ block: 'start' });
+  if (what === 'light') hanLight(); else if (what === 'final') hanFinal(); else if (what === 'oil') hanOil(o.n || lit.length + 1);
+};
 // רגע של פרס: "+N" גדול באמצע המסך, לומיקס קטנים עפים אל המונה למעלה, והמספר עולה (עמית: ההודעה הקטנה הייתה מכוערת)
 function chalkBurst(got, why, big, from, to) {
   const b = $('chalkBtn'), num = $('chalkN');
