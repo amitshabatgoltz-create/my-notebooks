@@ -1268,6 +1268,10 @@ exports.hanuka = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async re
   const uid = req.auth && req.auth.uid; if (!uid) throw new HttpsError('unauthenticated', 'login');
   const h = hanNow(); if (!h) throw new HttpsError('failed-precondition', 'not-hanuka');
   const data = req.data || {}, a = String(data.a || ''), ref = db.doc(`wallet/${uid}`);
+  if (a === 'shared') {   // (2.12.2026) שיתוף של החנוכייה – רק ספירה
+    if (!isOwner(req.auth.token)) await db.doc('hanStats/all').set({ shares: FieldValue.increment(1), last: Date.now() }, { merge: true }).catch(() => {});
+    return { ok: true };
+  }
   if (!['light', 'oil', 'final'].includes(a)) throw new HttpsError('invalid-argument', 'bad-action');
   const res = await db.runTransaction(async tx => {
     const sn = await tx.get(ref); const w = sn.exists ? sn.data() : {};
@@ -1311,8 +1315,35 @@ exports.hanuka = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async re
     else up.final = { [res.kind === 'perk' ? res.hanuka.done.slice(5) : res.kind]: inc(1) };
     await db.doc('hanStats/all').set(up, { merge: true }).catch(e => console.warn('hanStats', String(e && e.message).slice(0, 80)));
   }
+  // (2.12.2026, עמית) חבר שהדליק נר דרך קישור השיתוף (?hs=) – מי ששיתף מקבל לומיקס. גם משתמש ותיק נספר, כל חבר פעם אחת בחנוכה
+  const from = String(data.from || '');
+  if (a === 'light' && from !== uid && /^[A-Za-z0-9]{20,40}$/.test(from)) await hanFriendCredit(from, uid, h).catch(e => console.warn('hanFriend', String(e && e.message).slice(0, 80)));
   return { got: res.got, hanuka: res.hanuka, bal: res.bal };
 });
+// hanRefs/{sharer} = {y, got:{friendUid:true}, day, dayN} – רק השרת (אין כלל ב-firestore.rules = חסום לדפדפן)
+const HAN_FRIEND = 5, HAN_FRIEND_DAY = 10;
+async function hanFriendCredit(from, uid, h) {
+  const rref = db.doc(`hanRefs/${from}`), wref = db.doc(`wallet/${from}`), day = israelDay();
+  const ok = await db.runTransaction(async tx => {
+    const [rs, ws] = await Promise.all([tx.get(rref), tx.get(wref)]);
+    if (!ws.exists) return false;   // רק מי שבאמת משתמש באתר
+    const r0 = rs.exists ? rs.data() : {}, r = r0.y === h.y ? { got: { ...(r0.got || {}) }, day: r0.day, dayN: r0.dayN || 0 } : { got: {}, day, dayN: 0 };
+    if (r.got[uid]) return false;
+    if (r.day !== day) { r.day = day; r.dayN = 0; }
+    if (r.dayN >= HAN_FRIEND_DAY) return false;   // מחר אפשר שוב (החבר לא סומן)
+    r.got[uid] = true; r.dayN++;
+    const w = ws.data(), now = Date.now();
+    const hn = w.hanuka && w.hanuka.y === h.y ? { ...w.hanuka } : { y: h.y, lit: [], oil: [], done: '' };
+    hn.fr = (hn.fr || 0) + 1;
+    const log = [{ t: 'hanFriend', a: HAN_FRIEND, at: now }, ...(w.log || [])].slice(0, 20);
+    tx.set(rref, { y: h.y, got: r.got, day: r.day, dayN: r.dayN });
+    tx.set(wref, { bal: (w.bal || 0) + HAN_FRIEND, total: (w.total || 0) + HAN_FRIEND, hanuka: hn, log }, { merge: true });
+    return true;
+  });
+  if (!ok) return;
+  walletCache.delete(from);
+  await db.doc('hanStats/all').set({ friendLights: FieldValue.increment(1), friendLx: FieldValue.increment(HAN_FRIEND) }, { merge: true }).catch(() => {});
+}
 // כל ערב בחנוכה ב-17:00: למי שעוד לא הדליק את הנר של הערב (רק מי שהפעיל תזכורות)
 exports.pushHanuka = onSchedule({ schedule: '0 17 * 12 *', timeZone: 'Asia/Jerusalem', region: 'europe-west1', secrets: [VAPID_PRIVATE], timeoutSeconds: 300 }, async () => {
   const h = hanNow(); if (!h || h.night > 8) return;

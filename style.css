@@ -4436,6 +4436,20 @@ svg > use[href="#i-lumix"]{display:none}
 .hn-oil:hover{background:rgba(255,255,255,.14)}
 .hn-oil b{display:block;font-size:14px}.hn-oil small{display:block;font-size:12.5px;color:rgba(255,255,255,.72)}
 .hn-jug{width:36px;height:36px;stroke:none;fill:none;flex:none}
+/* שיתוף החנוכייה (2.12.2026) */
+.hn-sh{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:8px 18px;border-radius:18px;cursor:pointer;font:inherit;color:#fff;text-align:start;background:rgba(255,255,255,.1);border:1px solid rgba(246,199,68,.55);-webkit-tap-highlight-color:transparent}
+.hn-sh:hover{background:rgba(255,255,255,.16)}.hn-sh:active{transform:scale(.98)}
+.hn-sh>svg{width:22px;height:22px;flex:none;fill:none;stroke:#FFE08A;stroke-width:2;stroke-linecap:round}
+.hn-sh b{display:block;font-size:15px}.hn-sh small{display:block;font-size:12.5px;color:rgba(255,255,255,.75)}
+.hn-sh.sm{min-height:40px;padding:6px 14px;border-radius:999px}
+.hn-sh.sm b{font-size:14px}
+.hn-fr{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto 0;max-width:420px;padding:8px 14px;border-radius:14px;font-size:14px;font-weight:700;color:#FFF3C4;background:rgba(246,199,68,.12);border:1px solid rgba(246,199,68,.3)}
+.hn-fr svg{width:22px;height:22px;flex:none}
+.hn-fr span{text-align:start;line-height:1.35}
+.hn-fr small{display:block;font-size:12.5px;font-weight:500;color:rgba(255,255,255,.72)}
+.han-share .hs-img{display:block;width:min(100%,300px);margin:6px auto 10px;border-radius:16px;box-shadow:0 14px 34px -14px rgba(10,24,70,.7)}
+.han-share .hs-link{font-size:12.5px;color:var(--muted);text-align:center;word-break:break-all;margin-bottom:6px}
+.han-share .row{flex-wrap:wrap}
 .hj-fl{transform-box:fill-box;transform-origin:50% 100%;animation:hanFl 1.2s ease-in-out infinite}
 html[data-theme="dark"] .han{border-color:rgba(246,199,68,.3);box-shadow:0 22px 50px -24px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.12)}
 @media (max-width:700px){
@@ -4444,6 +4458,9 @@ html[data-theme="dark"] .han{border-color:rgba(246,199,68,.3);box-shadow:0 22px 
   .hn-act{flex-direction:column;align-items:stretch;padding:0 6px}
   .hn-go{width:100%}
   .hn-oil{justify-content:center}
+  .hn-sh{justify-content:center}
+  .hn-sh.sm{align-self:center}
+  .hn-fr{font-size:13px;margin-top:10px}
 }
 /* חלון התיבה / פך שמן / הפרס הגדול */
 .han-pop .gift-card{position:relative;overflow:hidden;color:#fff;background:radial-gradient(120% 80% at 50% 0%,#2C55C4,#14307E 50%,#0A1846);border:1px solid rgba(246,199,68,.45)}
