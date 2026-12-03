@@ -3980,12 +3980,14 @@ function schoolFind(q) {
   out.sort((a, b) => (b._ex - a._ex) || (b.kn.startsWith(qn) - a.kn.startsWith(qn)) || a.n.length - b.n.length);
   return out.slice(0, 8);
 }
-if (location.hostname === 'localhost') window.__schTest = () => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; schoolDialog(); };   // רק לבדיקה מקומית
-function schoolDialog() {
+if (location.hostname === 'localhost') window.__schTest = (first) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; schoolDialog(!!first); };   // רק לבדיקה מקומית
+// (3.12.2026, אבא) first = בכניסה הראשונה של משתמש חדש, לפני ההיכרות: "לפני שמתחילים..."
+function schoolDialog(first = false) {
   let pick = school && +school.c ? { c: school.c, n: school.n, t: school.t || '' } : null, g = school ? school.g || 0 : 0, k = school ? school.k || 0 : 0;
   dialog(d => {
     d.classList.add('sch-dlg');
-    d.innerHTML = `<h3>בית הספר והכיתה שלך</h3><p class="muted-s">ככה נוכל לחבר אותך לחברים מהכיתה. רק את/ה ומנהלי האתר רואים את זה.</p>
+    d.innerHTML = (first ? `<h3>לפני שמתחילים</h3><p class="sch-first">כדי שנוכל לעדכן לך את מערכת השעות ואת לוח המבחנים של הכיתה – נא למלא את בית הספר והכיתה.</p><p class="muted-s">רק את/ה ומנהלי האתר רואים את זה.</p>`
+      : `<h3>בית הספר והכיתה שלך</h3><p class="muted-s">ככה נוכל לחבר אותך לחברים מהכיתה. רק את/ה ומנהלי האתר רואים את זה.</p>`) + `
       <label class="sch-l" for="schQ">בית ספר</label>
       <div class="sch-picked hidden"><span class="sch-pn" dir="auto"></span><button type="button" class="link sch-chg">שינוי</button></div>
       <div class="sch-search"><input id="schQ" type="search" dir="auto" autocomplete="off" placeholder="שם בית הספר או היישוב…"><div class="sch-res" role="listbox" aria-label="בתי ספר"></div></div>
@@ -11185,6 +11187,16 @@ function onbRun(left = 8) {
   if (!onbGet('onbNb')) {
     let stSeen = true; try { stSeen = !!localStorage.getItem('starter2:' + me.uid); } catch {}
     if (!notebooks.some(n => !isPres(n)) && (starterBusy || !stSeen)) { if (left) setTimeout(() => onbRun(left - 1), 1500); return; }   // מחכים שהמחברות המוכנות ייווצרו
+    // (3.12.2026, אבא) משתמש חדש: קודם בית ספר וכיתה (בשביל מערכת שעות ולוח מבחנים מהכיתה), ורק אחרי זה ההיכרות
+    if (starterJust && SCH_ON && !school) {
+      if (!schoolLoaded) { if (left) setTimeout(() => onbRun(left - 1), 1500); return; }
+      const en = (schLs('schEnt') || {}).n;
+      if (schLs('schPop3') !== en) {
+        schLs('schPop3', en); track('school_open', { from: 'signup' }); schAskMark('p'); schoolDialog(true);
+        const w = setInterval(() => { if (!document.querySelector('#dialogRoot .sch-dlg')) { clearInterval(w); setTimeout(() => onbRun(), 700); } }, 800);
+        return;
+      }
+    }
     if (starterJust) { onbSet('onbNb'); starterCard(); return; }
     if (notebooks.length || tourSeen()) onbSet('onbNb', '1');           // התחיל לפני השינוי – הצעד הראשון כבר מאחוריו
     else { onbSet('onbNb'); firstNbCard(); return; }

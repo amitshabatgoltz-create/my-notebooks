@@ -3664,6 +3664,7 @@ html[data-theme="dark"] .earn-tag{background:linear-gradient(135deg,#0E2A5C,#143
 .chest.open .ch-glow{bottom:-30px}
 /* בית ספר וכיתה (25.11.2026) */
 .sch-dlg{max-width:480px}
+.sch-dlg .sch-first{font-size:15.5px;line-height:1.55;margin:6px 0 4px;padding:10px 12px;border-radius:12px;background:var(--accent-soft)}
 .sch-dlg .sch-l{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
 .sch-search input{width:100%;padding:11px 13px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:15px}
 .sch-search input:focus{outline:none;border-color:var(--accent)}
