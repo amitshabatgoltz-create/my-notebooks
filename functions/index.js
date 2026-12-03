@@ -634,6 +634,26 @@ exports.giftClaim = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async
     return { got: a };
   });
 });
+// (3.12.2026, עמית: ילדים הביאו חברים ולא קיבלו לומיקס) הרישום של חבר חדש עובר דרך השרת.
+// קודם הדפדפן כתב לבד, והכלל דרש שעוד אין stats – אבל משהו אחר כתב stats לפני (כניסה/בית ספר), והרישום נכשל בשקט.
+exports.refJoin = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async req => {
+  const uid = req.auth && req.auth.uid; if (!uid) throw new HttpsError('unauthenticated', 'login');
+  const r = String((req.data || {}).r || '');
+  if (!/^[A-Za-z0-9]{20,40}$/.test(r) || r === uid) return { ok: false, why: 'bad' };
+  const me = await getAuth().getUser(uid).catch(() => null);
+  if (!me) return { ok: false, why: 'bad' };
+  if (Date.now() - (Date.parse(me.metadata.creationTime) || 0) > 3 * 864e5) return { ok: false, why: 'old' };
+  if (!(await getAuth().getUser(r).catch(() => null))) return { ok: false, why: 'bad' };
+  const jref = db.doc(`refs/${r}/joined/${uid}`), sref = db.doc(`stats/${uid}`);
+  return db.runTransaction(async tx => {
+    const [j, s] = await Promise.all([tx.get(jref), tx.get(sref)]);
+    if (j.exists) return { ok: true, again: true };
+    if (s.exists && s.data().ref) return { ok: false, why: 'has' };   // כבר נרשם דרך חבר אחר
+    tx.create(jref, { name: String(me.displayName || 'חבר').slice(0, 60), at: Date.now() });
+    tx.set(sref, { ref: r }, { merge: true });
+    return { ok: true };
+  });
+});
 // חבר שהצטרף דרך הקישור שלך = 30 גירים
 // (24.11.2026) כל חבר = 20 גירים, עד 10 חברים בחודש (נגד חשבונות מזויפים). fm = {m: 'YYYY-MM', n}
 exports.chalkFriend = onDocumentCreated({ document: 'refs/{ref}/joined/{uid}', region: 'europe-west1', retry: false }, async ev => {

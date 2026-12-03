@@ -12191,8 +12191,15 @@ async function refJoin() {
   const born = Date.parse(me.metadata && me.metadata.creationTime || '') || 0;
   if (r === me.uid || Date.now() - born > 3 * 864e5) { try { localStorage.removeItem('refBy'); } catch {} return; }   // רק מי שנרשם עכשיו נספר
   try {
-    await setDoc(doc(db, 'refs', r, 'joined', me.uid), { name: (me.displayName || 'חבר').slice(0, 60), at: Date.now() });
-    await setDoc(statsDoc(me.uid), { ref: r }, { merge: true });
+    // (3.12.2026) דרך השרת – הכתיבה מהדפדפן נכשלה כשכבר היה stats. אם השרת לא זמין – כמו קודם
+    let res = null;
+    try { await appCheckReady.catch(() => {}); res = (await httpsCallable(getFunctions(fb, 'europe-west1'), 'refJoin', { timeout: 20000 })({ r })).data; } catch (e) { console.warn('refJoin', e && e.message); }
+    if (res && !res.ok) { try { localStorage.removeItem('refBy'); } catch {} track('ref_join_no', { why: res.why || '' }); return; }
+    if (!res) {
+      await setDoc(doc(db, 'refs', r, 'joined', me.uid), { name: (me.displayName || 'חבר').slice(0, 60), at: Date.now() });
+      await setDoc(statsDoc(me.uid), { ref: r }, { merge: true });
+    }
+    if (res && res.again) { try { localStorage.removeItem('refBy'); } catch {} return; }
     try { localStorage.removeItem('refBy'); localStorage.setItem('refNew:' + me.uid, todayKey()); } catch {}   // מתנה לחבר החדש: היום הראשון
     track('ref_join', {});
     setTimeout(() => toast('ברוך הבא! קיבלת מתנה מהחבר שהזמין אותך: עוד תמונה לטקסט ועוד סיכום היום ✓'), 2500);
