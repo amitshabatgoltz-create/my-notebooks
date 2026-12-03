@@ -991,7 +991,7 @@ body.editing-shared .ai-card.qa{display:none}
 .toast .t-act:hover{background:rgba(255,255,255,.12)}
 /* עזרה בהוספה המהירה */
 .qa-hint{display:flex;align-items:center;gap:8px}
-.qa-help{width:22px;height:22px;flex:none;border-radius:50%;border:1.5px solid var(--line);background:var(--card,#fff);color:var(--muted);font-weight:800;font-size:12.5px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
+.qa-help{width:22px;height:22px;flex:none;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--muted);font-weight:800;font-size:12.5px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
 .qa-help[aria-expanded="true"],.qa-help:hover{border-color:var(--accent);color:var(--accent)}
 .qa-help-box{grid-column:1/-1;margin:2px 8px 4px;padding:10px 14px;border-radius:12px;background:var(--accent-soft);color:var(--ink);font-size:13px;line-height:1.6;animation:toast .25s var(--ease)}
 .qa-help-box .link{font-size:inherit;padding:0}
@@ -4508,3 +4508,10 @@ html[data-theme="dark"] .han{border-color:rgba(246,199,68,.3);box-shadow:0 22px 
   .han::before,.hn-sky i,.hk-on .hk-o,.hk-on .hk-i,.hk-on .hk-glow,.hk-smoke,.hk-ring,.hk-now .hk-c,.hn-go,.hj-fl,.hd-jug .hn-jug,.hk-ign .hk-fl,.hk-ign .hk-glow{animation:none}
   .hn-sky{display:none}
 }
+/* שיא זמן באתר ביום + זיקוקים (3.12.2026) */
+.adm-rec{border:1.5px solid color-mix(in srgb,#F59E0B 45%,transparent);background:linear-gradient(160deg,color-mix(in srgb,#F59E0B 12%,var(--surface)),var(--surface))}
+.adm-rec.hot{border-color:#F59E0B;box-shadow:0 0 0 3px color-mix(in srgb,#F59E0B 22%,transparent)}
+.fw-cv{position:fixed;inset:0;width:100vw;height:100vh;z-index:400;pointer-events:none}
+.adm-rec-dlg{text-align:center}
+.adm-rec-dlg .adm-rec-big{font-size:40px;font-weight:800;margin:4px 0 8px;color:#D97706}
+.adm-rec-dlg .wl-end{justify-content:center}

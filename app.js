@@ -10820,7 +10820,65 @@ function admActChart(c, list) {
   return `<div class="adm-bars adm-stack" role="img" aria-label="משתמשים פעילים לפי יום">${rows.map(r => `<div class="adm-bar" title="${esc(dayLabel(r.k))}: ${r.n} פעילים, מתוכם ${r.nw} חדשים">${r.n ? `<b>${r.n}</b>` : ''}<span class="adm-stk" style="height:${r.n ? Math.max(6, r.n / mx * 86) : 0}%"><i class="nw" style="flex:${r.nw}"></i><i style="flex:${r.n - r.nw}"></i></span></div>`).join('')}</div>${admDayAx(ks)}
     <div class="adm-legend"><span><i></i>חזרו</span><span><i class="nw"></i>נרשמו באותו יום</span></div>`;
 }
-function admDash(c, list) {
+// (3.12.2026, אבא) שיא זמן באתר ביום – כל המשתמשים יחד. days נשמר רק 21 יום, אז השיא נשמר אצל המנהל ב-users/<uid>/meta/admRec {m, k, pop}
+const admRecDoc = () => doc(db, 'users', me.uid, 'meta', 'admRec');
+function admRecCalc(c, list, rec) {
+  const dm = k => Math.round(list.reduce((a, u) => a + admMinIn(u, [k]), 0));
+  let best = rec && rec.k ? { m: +rec.m || 0, k: rec.k } : { m: 0, k: '' };
+  const old = best.m;
+  c.win.forEach(k => { const m = dm(k); if (m > best.m) best = { m, k }; });
+  const today = dm(c.tk);
+  // שובר שיא = יש כבר שיא שמור, ויום כלשהו (היום או יום שעוד לא ראינו) עבר אותו
+  const broke = !!(rec && rec.k) && best.m > old && best.k !== rec.pop;
+  const first = !(rec && rec.k), pop = broke || first ? best.k : (rec.pop || '');
+  return { best, old, oldK: rec && rec.k || '', today, broke, pop, changed: !rec || best.m !== +rec.m || best.k !== rec.k || pop !== (rec.pop || '') };
+}
+function admRecCard(r, c) {
+  const isToday = r.best.k === c.tk, hm = hmIL();
+  const sub = r.best.k ? (isToday ? 'היום! שובר שיא' : esc(dayLabel(r.best.k))) : '';
+  const t = isToday ? `השיא הקודם: <b>${fmtMinS(r.old)}</b>` : `היום עד ${hm}: <b>${fmtMinS(r.today)}</b>${r.best.m ? ` (${admPct(r.today, r.best.m)}% מהשיא)` : ''}`;
+  return `<div class="card adm-kpi2 adm-rec${isToday ? ' hot' : ''}"><span class="adm-kl">שיא זמן באתר ביום</span><b>${fmtMinS(r.best.m)}</b><small>${sub} · כל המשתמשים יחד</small><div class="adm-kt">${t}</div></div>`;
+}
+// זיקוקים על כל המסך (קנבס), נעלמים לבד
+function fireworks(ms = 4200) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.createElement('canvas'); cv.className = 'fw-cv'; document.body.appendChild(cv);
+  const x = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
+  const size = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); }; size();
+  const cols = ['#FFD166', '#FF5E8A', '#5E5CE6', '#2EC4B6', '#F59E0B', '#10B981', '#FFFFFF'], ps = [], rk = [];
+  const t0 = performance.now(); let last = t0, next = t0;
+  const boom = (bx, by) => { const col = cols[Math.random() * cols.length | 0], n = 60 + (Math.random() * 30 | 0);
+    for (let i = 0; i < n; i++) { const a = Math.PI * 2 * i / n, v = 2 + Math.random() * 3.2; ps.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, c: Math.random() < .2 ? '#fff' : col }); } };
+  const step = now => {
+    const dt = Math.min(2, (now - last) / 16.7); last = now;
+    if (now - t0 < ms - 1200 && now >= next) { rk.push({ x: innerWidth * (.15 + Math.random() * .7), y: innerHeight, vy: -(9 + Math.random() * 4), ty: innerHeight * (.15 + Math.random() * .3) }); next = now + 260 + Math.random() * 380; }
+    x.clearRect(0, 0, innerWidth, innerHeight);
+    for (let i = rk.length - 1; i >= 0; i--) { const r = rk[i]; r.y += r.vy * dt; r.vy += .12 * dt; x.fillStyle = '#FFE8A3'; x.fillRect(r.x - 1.5, r.y, 3, 8); if (r.y <= r.ty || r.vy >= 0) { boom(r.x, r.y); rk.splice(i, 1); } }
+    for (let i = ps.length - 1; i >= 0; i--) { const p = ps[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += .05 * dt; p.vx *= .985; p.vy *= .985; p.l -= .012 * dt;
+      if (p.l <= 0) { ps.splice(i, 1); continue; } x.globalAlpha = p.l; x.fillStyle = p.c; x.beginPath(); x.arc(p.x, p.y, 2.2, 0, 7); x.fill(); }
+    x.globalAlpha = 1;
+    if (now - t0 < ms || ps.length) requestAnimationFrame(step); else cv.remove();
+  };
+  requestAnimationFrame(step);
+}
+if (location.hostname === 'localhost') window.__recTest = () => { me = me || { uid: 'localtest' }; admRecAfter({ best: { m: 754, k: todayKey() }, old: 612, oldK: '', broke: true, changed: false }); };   // רק לבדיקה מקומית
+// אחרי הציור: שומרים את השיא, ואם נשבר – חלון עם זיקוקים (פעם אחת לכל יום שיא)
+function admRecAfter(r) {
+  if (r.changed) setDoc(admRecDoc(), { m: r.best.m, k: r.best.k, pop: r.pop, at: Date.now() }, { merge: true }).catch(() => {});
+  if (!r.broke) return;
+  const isToday = r.best.k === todayKey();
+  track('adm_record', { m: r.best.m });
+  fireworks();
+  dialog(d => {
+    d.classList.add('adm-rec-dlg');
+    d.innerHTML = `<h3>שיא חדש!</h3><p class="adm-rec-big">${fmtMinS(r.best.m)}</p>
+      <p>${isToday ? 'היום' : esc(dayLabel(r.best.k))} המשתמשים היו באתר יחד יותר זמן מאי פעם${isToday ? ' – והיום עוד לא נגמר' : ''}.</p>
+      <p class="muted-s">השיא הקודם: ${fmtMinS(r.old)}${r.oldK ? ` (${esc(dayLabel(r.oldK))})` : ''}</p>
+      <div class="row wl-end"><button type="button" class="btn btn-primary">יופי!</button></div>`;
+    d.querySelector('button').onclick = () => closeDialog();
+  });
+}
+function admDash(c, list, rec) {
   const w = c.wau.length, stick = admPct(c.dauAvg0, w), stickP = admPct(c.dauAvg1, c.wauP.length);
   const mpu = w ? Math.round(c.min0 / w) : 0, mpuP = c.wauP.length ? Math.round(c.min1 / c.wauP.length) : 0;
   const ai = admSum(c.ai0), aiP = admSum(c.ai1);
@@ -10836,6 +10894,7 @@ function admDash(c, list) {
   const ins = admInsights(c, list);
   const day = Math.floor((Date.now() + 10800000) / 864e5), g = c.site, aiN = g && g.day === day ? g.today || 0 : 0, aiPct = Math.min(100, aiN / SITE_AI_DAY * 100);
   return `<div class="adm-kpis adm-kpis2">
+      ${rec ? admRecCard(rec, c) : ''}
       ${admKpi(w, 'פעילים השבוע', admDelta(w, c.wauP.length), `${admRange(c.w0)} · שבוע שעבר (${admRange(c.w1)}): ${c.wauP.length}`)}
       ${admKpi(todayN, 'נכנסו היום', admDelta(todayN, lastWk), `באותו יום בשבוע שעבר עד ${hm}: ${lastWk}`)}
       ${admKpi(c.new0.length, 'הצטרפו השבוע', admDelta(c.new0.length, c.new1.length), `${admRange(c.w0)} · שבוע שעבר: ${c.new1.length}`, `היום עד ${hm}: <b>${newToday}</b> ${newToday === 1 ? 'הצטרף' : 'הצטרפו'} מתוך <b>${list.length}</b> רשומים בסך הכל`)}
@@ -10990,8 +11049,9 @@ async function renderAdmin() {
   const byId = Object.fromEntries(list.map(u => [u.id, u]));
   const promoIds = new Set(); await Promise.all(list.map(async u => { if (u.email && INVITE_POP_HASH.includes(await sha256Hex('my-notebooks:' + u.email.toLowerCase()))) promoIds.add(u.id); }));
   const C = admCalc(list, site);
+  let recR = null; try { const rs = await getDoc(admRecDoc()); recR = admRecCalc(C, list, rs.exists() ? rs.data() : null); } catch (e) { console.warn('admRec', e && e.message); }
   box.innerHTML = `<div class="adm-tabs" role="tablist" aria-label="חלקי העמוד">${ADM_TABS.map(([k, t]) => `<button type="button" role="tab" data-t="${k}">${t}</button>`).join('')}</div>
-    <div class="adm-pane" data-p="dash">${admDash(C, list)}</div>
+    <div class="adm-pane" data-p="dash">${admDash(C, list, recR)}</div>
     <div class="adm-pane hidden" data-p="an">${admAnalysis(C, list)}
     <div id="adm-sec-hours">${admHours(list)}</div>
     <div class="card"><h3>נרשמים חדשים ב-30 הימים האחרונים</h3>
@@ -11012,6 +11072,7 @@ async function renderAdmin() {
   const ths = [...box.querySelectorAll('.adm-table thead th')].map(t => t.textContent);
   box.querySelectorAll('.adm-table tbody tr').forEach(tr => [...tr.children].forEach((td, i) => td.setAttribute('data-l', ths[i] || '')));
   const riskIds = new Set(C.risk.map(u => u.id)), newIds = new Set(C.new0.map(u => u.id)), actIds = new Set(C.wau.map(u => u.id));
+  if (recR) admRecAfter(recR);
   box.querySelectorAll('.adm-table tbody tr').forEach((tr, i) => { const u = sorted[i]; if (!u) return; tr.dataset.act = actIds.has(u.id) ? '1' : ''; tr.dataset.nw = newIds.has(u.id) ? '1' : ''; tr.dataset.risk = riskIds.has(u.id) ? '1' : ''; });
   admTabShow(admTab); admUsersFilter(); admFeat(list, brought);
   box.querySelectorAll('.gs-wait').forEach(x => x.classList.remove('gs-wait'));
