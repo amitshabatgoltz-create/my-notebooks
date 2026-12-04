@@ -10433,9 +10433,11 @@ async function statsPing() {
   const tk = todayKey();
   try { if (localStorage.getItem('statsDay:' + me.uid) === tk) return; } catch {}
   try {
-    let first = Date.now();
+    // (4.12.2026) תאריך ההרשמה האמיתי מהחשבון – קודם, כשהקריאה נכשלה (רשת), first התאפס להיום וילדים ותיקים נראו חדשים בניהול
+    const made = Date.parse(me.metadata && me.metadata.creationTime) || 0;
+    let first = made || Date.now();
     let oldDays = [];
-    try { const sn = await getDoc(statsDoc(me.uid)); if (sn.exists() && sn.data().first) first = sn.data().first; const dd = sn.exists() && sn.data().days; if (dd) { const cut = key(new Date(Date.now() - 21 * 864e5)); oldDays = Object.keys(dd).filter(k => k < cut); } } catch {}
+    try { const sn = await getDoc(statsDoc(me.uid)); if (!made && sn.exists() && sn.data().first) first = sn.data().first; const dd = sn.exists() && sn.data().days; if (dd) { const cut = key(new Date(Date.now() - 21 * 864e5)); oldDays = Object.keys(dd).filter(k => k < cut); } } catch {}
     if (oldDays.length) updateDoc(statsDoc(me.uid), Object.fromEntries(oldDays.map(k => ['days.' + k, deleteField()]))).catch(() => {});
     await setDoc(statsDoc(me.uid), { name: (me.displayName || '').slice(0, 60), email: (me.email || '').slice(0, 120), first, last: Date.now(), lastDay: tk, nb: notebooks.length, device: deviceName() }, { merge: true });
     try { localStorage.setItem('statsDay:' + me.uid, tk); } catch {}
