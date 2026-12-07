@@ -11613,6 +11613,7 @@ function hanPaint() {
   const s = me && hanState();
   if (!s) { el.classList.add('hidden'); el.innerHTML = ''; return; }
   el.classList.remove('hidden');
+  const mo = $('morning'); if (mo && el.nextElementSibling !== mo) mo.before(el);   // בחנוכה: החנוכייה ראשונה, ואחריה כרטיס הבוקר (הסיכום)
   const { night, lit, done } = s, cnt = lit.length, tonight = night <= 8 && !lit.includes(night);
   const missed = []; for (let n = 1; n < Math.min(night, 9); n++) if (!lit.includes(n)) missed.push(n);
   const finalOk = !done && cnt >= 6 && (night === 9 || lit.includes(8));
