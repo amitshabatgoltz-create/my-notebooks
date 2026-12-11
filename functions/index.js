@@ -272,7 +272,7 @@ const PRO_KINDS = ['ocr', 'sum', 'pr', 'qa'];
 let aiCfgC = null, aiCfgAt = 0;
 async function aiConfig() {
   if (aiCfgC && Date.now() - aiCfgAt < 60000) return aiCfgC;
-  try { const s = await db.doc('config/ai').get(); aiCfgC = s.exists ? s.data() : { pro: true }; }   // (11.12.2026, אבא אישר) בלי מסמך = דולק catch { aiCfgC = aiCfgC || {}; }
+  try { const s = await db.doc('config/ai').get(); aiCfgC = s.exists ? s.data() : { pro: true }; /* (11.12.2026, אבא אישר) בלי מסמך = דולק */ } catch { aiCfgC = aiCfgC || {}; }
   aiCfgAt = Date.now(); return aiCfgC;
 }
 
