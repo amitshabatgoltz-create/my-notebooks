@@ -10756,7 +10756,7 @@ async function admCost(set) {
   <div class="card adm-pro"><h3>מנוע טוב יותר</h3>
     <label class="adm-sw"><input type="checkbox" id="admPro" ${r.pro ? 'checked' : ''}> <b>${r.pro ? 'דולק' : 'כבוי'}</b></label>
     <p>כשדולק: צילום לוח, סיכום, דף תרגול ועבודה מהמורה תמיד עם המודל החכם (3.5 Flash), בלי התקרה החינמית שלו. העוזר נשאר כמו שהוא (חכם בשאלות הראשונות, אחר כך מהיר). המכסה של כל ילד ותקרת האתר (${SITE_AI_DAY} ביום) לא משתנות.</p>
-    <p class="muted-s">עלות: בערך ₪0.11 לפעולה במקום ₪0.02. בשימוש של היום – כמה שקלים בחודש. במקסימום (${SITE_AI_DAY} ביום, הכל בכלים האלה) – עד כ-₪830 בחודש. שימו לב: מתג החירום מנתק את החיוב ב-50 ₪ בחודש.</p></div>`;
+    <p class="muted-s">עלות: בערך ₪0.11 לפעולה במקום ₪0.02. בשימוש של היום – כמה שקלים בחודש. במקסימום (${SITE_AI_DAY} ביום, הכל בכלים האלה) – עד כ-₪830 בחודש. שימו לב: מתג החירום מנתק את החיוב ב-100 ₪ בחודש (התקציב ב-Google Cloud).</p></div>`;
   $('admPro').onchange = e => { const on = e.target.checked; e.target.disabled = true; admCost({ pro: on }).then(() => toast(on ? 'המנוע הטוב יותר דולק' : 'המנוע הטוב יותר כבוי')); };
 }
 async function admFeat(list, brought) {

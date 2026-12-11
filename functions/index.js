@@ -272,7 +272,7 @@ const PRO_KINDS = ['ocr', 'sum', 'pr', 'qa'];
 let aiCfgC = null, aiCfgAt = 0;
 async function aiConfig() {
   if (aiCfgC && Date.now() - aiCfgAt < 60000) return aiCfgC;
-  try { const s = await db.doc('config/ai').get(); aiCfgC = s.exists ? s.data() : {}; } catch { aiCfgC = aiCfgC || {}; }
+  try { const s = await db.doc('config/ai').get(); aiCfgC = s.exists ? s.data() : { pro: true }; }   // (11.12.2026, אבא אישר) בלי מסמך = דולק catch { aiCfgC = aiCfgC || {}; }
   aiCfgAt = Date.now(); return aiCfgC;
 }
 
@@ -1461,6 +1461,6 @@ exports.aiAdmin = onCall({ region: 'europe-west1' }, async req => {
   const day = ilDate(), mon = day.slice(0, 7);
   const pm = new Date(Date.UTC(+mon.slice(0, 4), +mon.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
   const [cfg, cur, prev] = await Promise.all([db.doc('config/ai').get(), db.doc(`aiCost/${mon}`).get(), db.doc(`aiCost/${pm}`).get()]);
-  const c = cfg.exists ? cfg.data() : {}, x = cur.exists ? cur.data() : {}, p = prev.exists ? prev.data() : {};
-  return { pro: c.pro === true, proAt: c.proAt || 0, day, mon, cur: { usd: x.usd || 0, n: x.n || 0, d: x.d || {}, m: x.m || {}, k: x.k || {} }, prev: { mon: pm, usd: p.usd || 0, n: p.n || 0 } };
+  const c = cfg.exists ? cfg.data() : { pro: true }, x = cur.exists ? cur.data() : {}, p = prev.exists ? prev.data() : {};
+  return { pro: c.pro !== false, proAt: c.proAt || 0, day, mon, cur: { usd: x.usd || 0, n: x.n || 0, d: x.d || {}, m: x.m || {}, k: x.k || {} }, prev: { mon: pm, usd: p.usd || 0, n: p.n || 0 } };
 });
