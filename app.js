@@ -10530,7 +10530,7 @@ const ADMIN_RULES = uid => `    // ניהול האתר: כל משתמש כותב
         && request.resource.data.keys().hasOnly(['name', 'email', 'first', 'last', 'lastDay', 'nb', 'device', 'ai', 'ref']);
     }`;
 // כמה בקשות ל-Gemini נשלחו היום מכל האתר יחד, מתוך המכסה היומית (Flash Lite, Free tier: 500 ביום, 15 בדקה)
-const SITE_AI_DAY = 500;
+const SITE_AI_DAY = 250;
 // מה קונים בחנות (26.11.2026) – מ-shopStats/all שהשרת סופר. רק מספרים, בלי שמות
 function admShop(st) {
   const n = (st && st.n) || {}, lx = (st && st.lx) || {}, by = (st && st.buyers) || {}, days = (st && st.days) || {}, td = usageDay();

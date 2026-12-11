@@ -21,7 +21,7 @@ const PER_MINUTE = 10;              // לכל משתמש, כל הסוגים יח
 // כל האתר יחד: ל-Gemini החינמי יש 15 בקשות בדקה לכל הפרויקט. שומרים מקום אחד ביטחון.
 // בקשה שאין לה מקום בדקה הזו מחכה (תור) עד הדקה הבאה, ולא נכשלת מיד.
 // תקרה יומית לכל האתר יחד: מעליה ה-AI לא עונה עד חצות (בעל האתר לא מוגבל). שומרת שהעלות לא תעבור סכום קבוע
-const SITE_DAY_CAP = +process.env.AI_SITE_DAY_CAP || 500;
+const SITE_DAY_CAP = +process.env.AI_SITE_DAY_CAP || 250;   // (11.12.2026, עמית) ירד מ-500 ל-250
 const GLOBAL_PER_MIN = +process.env.AI_GLOBAL_PER_MIN || 14, QUEUE_WAIT_MS = +process.env.AI_QUEUE_WAIT_MS || 25000;
 const MODELS = ['gemini-3.5-flash-lite'];
 const ALT_LITE = ['gemini-3.1-flash-lite', 'gemini-3.1-flash-lite'];   // (24.11.2026: gemini-flash-lite-latest מחזיר 404)
