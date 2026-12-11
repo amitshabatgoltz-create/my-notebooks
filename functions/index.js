@@ -100,8 +100,9 @@ const questKinds = day => ['day', ...QUEST_PAIRS[((day % QUEST_PAIRS.length) + Q
 // החנות – אותה רשימה ב-app.js (SHOP). שימוש ב-AI שנקנה טוב רק לאותו יום
 const SHOP = {
   // (26.11.2026) מחירים עלו – שיהיה בשביל מה לחסוך. אותם מחירים ב-app.js
-  ocr1: { p: 25, k: 'ocr', add: 1, max: 3 },   // (26.11.2026) הדבר היחיד שקונים – עלה ל-25 sum1: { p: 15, k: 'sum', add: 1, max: 2 }, chat5: { p: 10, k: 'chat', add: 5, max: 3 },
-  fc1: { p: 12, k: 'fc', add: 1, max: 2 }, kit1: { p: 12, k: 'kit', add: 1, max: 2 }, pr1: { p: 12, k: 'pr', add: 1, max: 2 },
+  // (11.12.2026, עמית) מנוע טוב יותר = תמונה/סיכום/דף תרגול במודל החכם – יקרים יותר. (גם תיקון: sum1 ו-chat5 היו בתוך הערה ולא נקנו)
+  ocr1: { p: 40, k: 'ocr', add: 1, max: 2 }, sum1: { p: 30, k: 'sum', add: 1, max: 2 }, chat5: { p: 10, k: 'chat', add: 5, max: 3 },
+  fc1: { p: 12, k: 'fc', add: 1, max: 2 }, kit1: { p: 12, k: 'kit', add: 1, max: 2 }, pr1: { p: 25, k: 'pr', add: 1, max: 2 },
   shield: { p: 40, shield: true },
   chalk: { p: 30, skin: true }, sunset: { p: 30, skin: true }, ocean: { p: 30, skin: true },
   // (24.11.2026) הפרסים של תוכנית החברים עברו לחנות – כל אחד יכול לקנות בגירים. מי שכבר קיבל אותם מחברים – שומר (באתר: legacyHas)
