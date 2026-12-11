@@ -247,6 +247,35 @@ async function takeOne(uid, kind) {
   });
 }
 
+// ===== עלות ה-AI (11.12.2026, אבא) =====
+// כל תשובה של Gemini מחזירה כמה טוקנים היא לקחה (usageMetadata). מחשבים לפי המחיר בתשלום של גוגל (דולר למיליון טוקנים)
+// ושומרים ב-aiCost/{YYYY-MM}: usd, n, d.{יום}.usd/n, m.{מודל}.usd/n/i/o. רק השרת כותב וקורא (אין כלל = חסום לדפדפן); מנהלים רואים דרך aiAdmin
+const PRICE = {   // [קלט, פלט] (פלט כולל חשיבה). נבדק ב-ai.google.dev/pricing, 11.12.2026
+  'gemini-3.5-flash': [1.5, 9], 'gemini-3.5-flash-lite': [0.25, 1.5], 'gemini-3.1-flash-lite': [0.25, 1.5],
+  'gemini-3-flash-preview': [0.5, 3], 'gemini-2.5-flash': [0.3, 2.5],
+  'gemini-2.5-flash-image': [0.3, 30], 'gemini-3.1-flash-image-preview': [0.5, 60], 'gemini-2.0-flash-preview-image-generation': [0.1, 30],
+};
+const ilDate = () => new Date(Date.now() + 10800000).toISOString().slice(0, 10);   // YYYY-MM-DD בערך לפי שעון ישראל
+async function costAdd(model, u, kind) {
+  try {
+    if (!u || process.env.FAKE_AI === '1') return;
+    const p = PRICE[model] || [1.5, 9];   // מודל לא מוכר – לפי היקר, ליתר ביטחון
+    const i = +u.promptTokenCount || 0, o = (+u.candidatesTokenCount || 0) + (+u.thoughtsTokenCount || 0);
+    const usd = (i * p[0] + o * p[1]) / 1e6; if (!(usd >= 0)) return;
+    const inc = require('firebase-admin/firestore').FieldValue.increment, day = ilDate(), mk = model.replace(/\./g, '_'), k = String(kind || 'x');
+    await db.doc(`aiCost/${day.slice(0, 7)}`).set({ usd: inc(usd), n: inc(1), d: { [day]: { usd: inc(usd), n: inc(1) } }, m: { [mk]: { usd: inc(usd), n: inc(1), i: inc(i), o: inc(o) } }, k: { [k]: { usd: inc(usd), n: inc(1) } } }, { merge: true });
+  } catch (e) { console.warn('cost', String(e && e.message).slice(0, 100)); }
+}
+// "מנוע טוב יותר" (11.12.2026, אבא): config/ai {pro}. כשדולק – צילום לוח, סיכום, דף תרגול ועבודה מהמורה תמיד ב-3.5 Flash
+// (בלי התקרות החינמיות של Flash; המכסה האישית של כל ילד ותקרת האתר לא משתנות). העוזר נשאר כמו שהוא.
+const PRO_KINDS = ['ocr', 'sum', 'pr', 'qa'];
+let aiCfgC = null, aiCfgAt = 0;
+async function aiConfig() {
+  if (aiCfgC && Date.now() - aiCfgAt < 60000) return aiCfgC;
+  try { const s = await db.doc('config/ai').get(); aiCfgC = s.exists ? s.data() : {}; } catch { aiCfgC = aiCfgC || {}; }
+  aiCfgAt = Date.now(); return aiCfgC;
+}
+
 let genai = null;
 async function gemini() {
   if (process.env.FAKE_AI === '1') return { models: {
@@ -266,8 +295,8 @@ exports.ai = onCall({
   let model = (req.data || {}).model;
   if (!Object.prototype.hasOwnProperty.call(LIMIT, kind)) throw new HttpsError('invalid-argument', 'bad-kind');
   const owner = isOwner(req.auth.token);
-  const flashOcr = kind === 'ocr' && model === OCR_MODEL;
-  const flashSmart = FLASH_KINDS.includes(kind) && model === OCR_MODEL;
+  let flashOcr = kind === 'ocr' && model === OCR_MODEL;
+  let flashSmart = FLASH_KINDS.includes(kind) && model === OCR_MODEL;
   if (image === true ? kind !== 'img' : (kind === 'img' || !(MODELS.includes(model) || flashOcr || flashSmart))) throw new HttpsError('invalid-argument', 'bad-model');
   const contents = [{ role: 'user', parts: cleanParts(parts) }];
   const config = cleanConfig(cfg);
@@ -278,6 +307,11 @@ exports.ai = onCall({
   const credit = async t => { if (credited || !String(t || '').trim()) return; credited = true; try { if (kind === 'chat' && !image) await earn(req.auth.uid, 'ask'); else if (PEND_KINDS.includes(kind)) await pendOne(req.auth.uid, kind); } catch {} };   // משימות מתחלפות: כרטיסיות, סיכום, דף תרגול   // משימת היום: לשאול את העוזר   // צילום לוח = גירים (עד 3 ביום)
   try { await takeGlobal(kind, owner); } catch (e) { if (!owner) await refundOne(req.auth.uid, kind); throw e; }
   const failed = async () => { if (!owner) await refundOne(req.auth.uid, kind); };
+  // מנוע טוב יותר: ישר ל-3.5 Flash, בלי לספור את התקרה החינמית שלו
+  if (image !== true && PRO_KINDS.includes(kind) && (await aiConfig()).pro === true && flashDead !== israelDay()) {
+    model = OCR_MODEL; flashSmart = false; flashOcr = false;
+    if (config.thinkingConfig && config.thinkingConfig.thinkingLevel === 'HIGH') config.thinkingConfig = { thinkingLevel: 'MEDIUM' };
+  }
   if (flashSmart) {
     // שאלה קשה: Flash (חכם יותר) אם יש עוד מכסה היום, אחרת Lite
     try {
@@ -325,6 +359,7 @@ exports.ai = onCall({
     for (const m of IMAGE_MODELS) {
       try {
         const r = await ai.models.generateContent({ model: m, contents, config: { responseModalities: ['TEXT', 'IMAGE'] } });
+        costAdd(m, r.usageMetadata, 'img');
         const ps = r.candidates?.[0]?.content?.parts || [];
         const img = ps.filter(p => p.inlineData && /^image\//.test(p.inlineData.mimeType || '')).map(p => ({ m: p.inlineData.mimeType, d: p.inlineData.data })).slice(0, 2);
         const t = ps.filter(p => typeof p.text === 'string').map(p => p.text).join('').slice(0, 2000);
@@ -344,16 +379,16 @@ exports.ai = onCall({
   const run = async cfg2 => {
     if (req.acceptsStreaming) {
       const stream = await ai.models.generateContentStream({ model, contents, config: cfg2 });
-      let all = '', src = [];
+      let all = '', src = [], um = null;
       for await (const ch of stream) {
-        const t = ch.text || '';
+        const t = ch.text || ''; if (ch.usageMetadata) um = ch.usageMetadata;
         all += t; src = src.concat(sources(ch)); if (t) sent = true;
         await res.sendChunk({ t, f: ch.candidates?.[0]?.finishReason || '', b: ch.promptFeedback?.blockReason || '' });
       }
-      await credit(all); return { t: all, src };
+      costAdd(model, um, kind); await credit(all); return { t: all, src };
     }
     const r = await ai.models.generateContent({ model, contents, config: cfg2 });
-    await credit(r.text); return { t: r.text || '', f: r.candidates?.[0]?.finishReason || '', b: r.promptFeedback?.blockReason || '', src: sources(r) };
+    costAdd(model, r.usageMetadata, kind); await credit(r.text); return { t: r.text || '', f: r.candidates?.[0]?.finishReason || '', b: r.promptFeedback?.blockReason || '', src: sources(r) };
   };
   try {
     // קישורים בהודעה (urls): Gemini נכנס לדפים וקורא אותם. אפשר יחד עם חיפוש ב-Google
@@ -1413,4 +1448,19 @@ exports.pushHanuka = onSchedule({ schedule: '0 17 * 12 *', timeZone: 'Asia/Jerus
     } catch (e) { console.warn('pushHanuka', uid.slice(0, 6), String(e && e.message).slice(0, 100)); }
   }
   console.log('pushHanuka', JSON.stringify({ devices: n, users, sent, night: h.night }));
+});
+
+// ===== ניהול האתר: עלות ה-AI ו"מנוע טוב יותר" (11.12.2026, אבא) – רק מנהלים, מחזיר רק מספרים =====
+exports.aiAdmin = onCall({ region: 'europe-west1' }, async req => {
+  if (!req.auth || !isAdminTok(req.auth.token)) throw new HttpsError('permission-denied', 'רק למנהלים');
+  const d = req.data || {};
+  if (typeof d.pro === 'boolean') {
+    await db.doc('config/ai').set({ pro: d.pro, proAt: Date.now() }, { merge: true });
+    aiCfgC = null;
+  }
+  const day = ilDate(), mon = day.slice(0, 7);
+  const pm = new Date(Date.UTC(+mon.slice(0, 4), +mon.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
+  const [cfg, cur, prev] = await Promise.all([db.doc('config/ai').get(), db.doc(`aiCost/${mon}`).get(), db.doc(`aiCost/${pm}`).get()]);
+  const c = cfg.exists ? cfg.data() : {}, x = cur.exists ? cur.data() : {}, p = prev.exists ? prev.data() : {};
+  return { pro: c.pro === true, proAt: c.proAt || 0, day, mon, cur: { usd: x.usd || 0, n: x.n || 0, d: x.d || {}, m: x.m || {}, k: x.k || {} }, prev: { mon: pm, usd: p.usd || 0, n: p.n || 0 } };
 });

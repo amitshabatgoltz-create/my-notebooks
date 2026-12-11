@@ -10722,6 +10722,43 @@ const FEAT_GROUPS = [
   ['יומן ומערכת', [['cal', 'הוסיף משהו ליומן'], ['test', 'מבחן ביומן'], ['hw', 'שיעורי בית ביומן'], ['tt', 'מערכת שעות משלו'], ['clsTT', 'מערכת שעות מהכיתה'], ['clsTests', 'מבחנים מהכיתה'], ['acts', 'חוגים'], ['grades', 'ציונים'], ['push', 'תזכורות (Push)'], ['ai:imp', 'ייבוא מצילום (מערכת/מבחנים/ציונים)']]],
   ['עוד', [['sch', 'בית ספר וכיתה'], ['ref', 'הביא חבר'], ['shop', 'קנה בחנות'], ['streak7', 'רצף של 7 ימים לפחות']]],
 ];
+// עלות ה-AI ו"מנוע טוב יותר" (11.12.2026, אבא): מהשרת (aiAdmin, רק מנהלים). העלות מחושבת לפי מספר הטוקנים של כל תשובה × המחיר בתשלום של גוגל
+const USD_ILS = 3.7;
+const ilsOf = usd => { const v = usd * USD_ILS; return v < 10 ? v.toFixed(2) : String(Math.round(v)); };
+async function admCost(set) {
+  const box = $('admCost'); if (!box) return;
+  let r = null, err = '';
+  try { await ensureAppCheck(); r = (await httpsCallable(getFunctions(fb, 'europe-west1'), 'aiAdmin', { timeout: 60000 })(set || {})).data; }
+  catch (e) { err = (e && e.message) || 'שגיאה'; console.warn('aiAdmin', e); }
+  if (!$('admCost')) return;
+  if (!r) { box.innerHTML = `<div class="card"><h3>עלות ה-AI</h3><p class="muted-s">לא נטען מהשרת (${esc(err)}). אם זה עתה עלה – צריך להעלות את השרת: firebase deploy --only functions:ai,functions:aiAdmin</p></div>`; return; }
+  const c = r.cur, today = (c.d[r.day] || {}).usd || 0, todayN = (c.d[r.day] || {}).n || 0;
+  const y = +r.mon.slice(0, 4), mo = +r.mon.slice(5, 7), dim = new Date(y, mo, 0).getDate(), dNow = +r.day.slice(8, 10);
+  const daysWith = Object.keys(c.d).length, first = Object.keys(c.d).sort()[0];
+  const fd = first ? +first.slice(8, 10) : dNow, span = Math.max(1, dNow - fd + 1);
+  const fc = c.usd / span * dim;   // תחזית לחודש: הממוצע היומי מאז שהתחלנו לספור × ימים בחודש
+  const days = Array.from({ length: dim }, (_, i) => `${r.mon}-${String(i + 1).padStart(2, '0')}`), max = Math.max(1e-9, ...days.map(k => (c.d[k] || {}).usd || 0));
+  const MN = { 'gemini-3_5-flash': '3.5 Flash (חכם)', 'gemini-3_5-flash-lite': '3.5 Flash-Lite (מהיר)', 'gemini-3_1-flash-lite': '3.1 Flash-Lite (גיבוי)', 'gemini-3-flash-preview': '3 Flash (גיבוי חכם)', 'gemini-2_5-flash': '2.5 Flash (גיבוי חכם)' };
+  const models = Object.entries(c.m).sort((a, b) => b[1].usd - a[1].usd);
+  const kinds = Object.entries(c.k || {}).sort((a, b) => b[1].usd - a[1].usd);
+  const kn = k => USE_NAME[k] || (k === 'img' ? 'יצירת תמונה' : k === 'imp' ? 'ייבוא' : k);
+  box.innerHTML = `<div class="card adm-cost"><h3>עלות ה-AI</h3>
+    <div class="adm-kpis">
+      <div><span>היום</span><b>₪${ilsOf(today)}</b><small>${todayN} בקשות</small></div>
+      <div><span>החודש עד עכשיו</span><b>₪${ilsOf(c.usd)}</b><small>${c.n} בקשות</small></div>
+      <div><span>תחזית לכל החודש</span><b>₪${ilsOf(fc)}</b><small>לפי הממוצע היומי</small></div>
+      <div><span>החודש שעבר</span><b>${r.prev.n ? '₪' + ilsOf(r.prev.usd) : '–'}</b><small>${r.prev.n ? r.prev.n + ' בקשות' : 'לא נספר'}</small></div>
+    </div>
+    <div class="adm-bars" role="img" aria-label="עלות לפי יום החודש">${days.map(k => { const v = (c.d[k] || {}).usd || 0; return `<div class="adm-bar" title="${esc(k.slice(8))}: ₪${ilsOf(v)}">${v ? `<b>${ilsOf(v)}</b>` : ''}<i style="height:${v ? Math.max(6, v / max * 86) : 0}%"></i></div>`; }).join('')}</div>
+    ${models.length ? `<div class="adm-dev">${models.map(([m, v]) => `<div class="adm-dev-row"><span class="adm-dev-n">${esc(MN[m] || m.replace(/_/g, '.'))}</span><span class="gb-track"><i style="width:${c.usd ? Math.max(2, v.usd / c.usd * 100) : 0}%"></i></span><b>₪${ilsOf(v.usd)}</b><small>${v.n}</small></div>`).join('')}</div>` : '<p class="noev">עוד אין נתונים החודש.</p>'}
+    ${kinds.length ? `<h4>לפי כלי</h4><div class="adm-ai">${kinds.map(([k, v]) => `<div><b>₪${ilsOf(v.usd)}</b><span>${esc(kn(k))} · ${v.n}</span></div>`).join('')}</div>` : ''}
+    <p class="muted-s">לפי מספר הטוקנים של כל תשובה × המחיר בתשלום של גוגל, בדולר ×${USD_ILS}. לא כולל חיפוש בגוגל מתוך העוזר. סופר מ-11.12.2026${daysWith ? '' : ' – יתמלא מהבקשה הבאה'}. החשבון האמיתי: <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">Google Cloud → Billing</a>.</p></div>
+  <div class="card adm-pro"><h3>מנוע טוב יותר</h3>
+    <label class="adm-sw"><input type="checkbox" id="admPro" ${r.pro ? 'checked' : ''}> <b>${r.pro ? 'דולק' : 'כבוי'}</b></label>
+    <p>כשדולק: צילום לוח, סיכום, דף תרגול ועבודה מהמורה תמיד עם המודל החכם (3.5 Flash), בלי התקרה החינמית שלו. העוזר נשאר כמו שהוא (חכם בשאלות הראשונות, אחר כך מהיר). המכסה של כל ילד ותקרת האתר (${SITE_AI_DAY} ביום) לא משתנות.</p>
+    <p class="muted-s">עלות: בערך ₪0.11 לפעולה במקום ₪0.02. בשימוש של היום – כמה שקלים בחודש. במקסימום (${SITE_AI_DAY} ביום, הכל בכלים האלה) – עד כ-₪830 בחודש. שימו לב: מתג החירום מנתק את החיוב ב-50 ₪ בחודש.</p></div>`;
+  $('admPro').onchange = e => { const on = e.target.checked; e.target.disabled = true; admCost({ pro: on }).then(() => toast(on ? 'המנוע הטוב יותר דולק' : 'המנוע הטוב יותר כבוי')); };
+}
 async function admFeat(list, brought) {
   const box = $('admFeat'); if (!box) return;
   const N = list.length, loc = {};
@@ -10752,7 +10789,7 @@ function admSources(list) {
 /* ---- ניהול האתר: לשוניות – תמונת מצב (דשבורד), ניתוח, היום, משתמשים, עוד (27.11.2026) ---- */
 // הנתונים לפי יום (days) נשמרים 21 יום ונספרים מ-12.11.2026, אז כל ההשוואות הן בתוך החלון הזה
 const ADM_DATA0 = '2026-11-12';
-const ADM_TABS = [['dash', 'תמונת מצב'], ['an', 'ניתוח'], ['today', 'היום'], ['users', 'משתמשים'], ['more', 'חנות וחברים'], ['sch', 'בתי ספר'], ['feat', 'פיצ\'רים']];
+const ADM_TABS = [['dash', 'תמונת מצב'], ['an', 'ניתוח'], ['today', 'היום'], ['ai', 'AI ועלות'], ['users', 'משתמשים'], ['more', 'חנות וחברים'], ['sch', 'בתי ספר'], ['feat', 'פיצ\'רים']];
 let admTab = (() => { try { return localStorage.getItem('admTab') || 'dash'; } catch { return 'dash'; } })();
 const admKeys = (n, back = 0) => Array.from({ length: n }, (_, i) => key(new Date(Date.now() - (back + n - 1 - i) * 864e5)));
 const admOn = (u, k) => u.lastDay === k || !!(u.days && u.days[k]);
@@ -11065,6 +11102,7 @@ async function renderAdmin() {
       <p class="muted-s">כמה בקשות נשלחו ל-Gemini בכל יום: <a href="https://console.firebase.google.com/project/my-notebooks-32ffd/overview" target="_blank" rel="noopener">Firebase</a> → AI Logic בתפריט. כמה נכנסים לאתר ומאיזה מכשיר: <a href="https://console.firebase.google.com/project/my-notebooks-32ffd/analytics" target="_blank" rel="noopener">Firebase → Analytics</a> (מתחיל להתמלא תוך יום).</p></div></div></div>
     <div class="adm-pane hidden" data-p="today">${admSiteAi(site)}${admToday(list, tk, dMin, dAi, fmtMin, toolName)}</div>
     <div class="adm-pane hidden" data-p="more">${admSources(list)}${admShop(shopSt)}${admMarketers(list, brought, promoIds)}</div>
+    <div class="adm-pane hidden" data-p="ai" id="admCost"><div class="card"><p class="muted-s">טוען...</p></div></div>
     <div class="adm-pane hidden" data-p="sch">${admSchools(list)}</div>
     <div class="adm-pane hidden" data-p="feat" id="admFeat"><div class="card"><p class="muted-s">סופר...</p></div></div>
     <div class="adm-pane hidden" data-p="users"><div class="adm-ubar"><input type="search" id="admUq" placeholder="חיפוש לפי שם, אימייל או בית ספר" dir="auto"><div class="adm-seg adm-uf" role="group" aria-label="סינון">${[['all', 'הכל'], ['act', 'פעילים השבוע'], ['nw', 'חדשים השבוע'], ['risk', 'בסיכון']].map(([k, t]) => `<button type="button" data-uf="${k}" class="${k === admUf ? 'on' : ''}" aria-pressed="${k === admUf}">${t}</button>`).join('')}</div><span class="muted-s">מוצגים <b id="admUn">${list.length}</b></span></div>
@@ -11077,7 +11115,7 @@ async function renderAdmin() {
   const riskIds = new Set(C.risk.map(u => u.id)), newIds = new Set(C.new0.map(u => u.id)), actIds = new Set(C.wau.map(u => u.id));
   if (recR) admRecAfter(recR);
   box.querySelectorAll('.adm-table tbody tr').forEach((tr, i) => { const u = sorted[i]; if (!u) return; tr.dataset.act = actIds.has(u.id) ? '1' : ''; tr.dataset.nw = newIds.has(u.id) ? '1' : ''; tr.dataset.risk = riskIds.has(u.id) ? '1' : ''; });
-  admTabShow(admTab); admUsersFilter(); admFeat(list, brought);
+  admTabShow(admTab); admUsersFilter(); admFeat(list, brought); admCost();
   box.querySelectorAll('.gs-wait').forEach(x => x.classList.remove('gs-wait'));
 }
 

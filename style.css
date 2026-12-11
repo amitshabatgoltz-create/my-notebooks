@@ -4515,3 +4515,13 @@ html[data-theme="dark"] .han{border-color:rgba(246,199,68,.3);box-shadow:0 22px 
 .adm-rec-dlg{text-align:center}
 .adm-rec-dlg .adm-rec-big{font-size:40px;font-weight:800;margin:4px 0 8px;color:#D97706}
 .adm-rec-dlg .wl-end{justify-content:center}
+/* עלות ה-AI (11.12.2026) */
+.adm-cost .adm-kpis>div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px;border-radius:14px;background:var(--bg)}
+.adm-cost .adm-kpis b{font-size:28px;line-height:1.1;font-weight:800;color:var(--accent)}
+.adm-cost .adm-kpis span{font-size:13px;color:var(--muted);font-weight:600}
+.adm-cost .adm-kpis small{font-size:12px;color:var(--muted)}
+.adm-cost .adm-bar b{font-size:9px}
+.adm-cost h4{margin:14px 0 4px}
+.adm-cost .adm-dev{margin-top:12px}
+.adm-pro .adm-sw{display:inline-flex;align-items:center;gap:8px;font-size:16px;cursor:pointer;margin-bottom:6px}
+.adm-pro .adm-sw input{width:20px;height:20px;accent-color:var(--accent)}
