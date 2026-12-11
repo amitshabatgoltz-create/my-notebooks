@@ -11207,6 +11207,37 @@ const NEWS = [
     x: () => `יש לך ${plainTitle(newsTest(1, 7).title)}. מצלמים דף עבודה של המורה – ומקבלים דף חדש כמוהו, עם שאלות אחרות, כדי להתאמן.`,
     go: 'להכין דף תרגול', ok: () => !!newsTest(1, 7), used: () => newsUsed('pr'), run: () => prDialog() },
 ];
+// "האתר שודרג" (11.12.2026, אבא): פעם אחת לכל משתמש, מיום ראשון 13.12 (חוזרים מחנוכה). לא למי שנרשם מאז.
+// המפתח מתחיל ב-news: – נשמר גם בחשבון (SEEN_RE), כדי שלא יקפוץ שוב במכשיר אחר
+const UPG = { id: 'upg1', from: '2026-12-13', t: 'האתר שודרג!',
+  x: 'חזרנו מהחופש עם AI חכם יותר: צילום הלוח נקרא טוב יותר, והסיכומים ודפי התרגול יוצאים מדויקים יותר. נסו עכשיו לצלם את הלוח או ליצור דף תרגול למבחן הבא.',
+  go: 'יאללה, בואו ננסה' };
+function upgPopMaybe(left) {
+  const key = 'news:' + UPG.id + ':' + me.uid;
+  if (todayKey() < UPG.from && location.hostname !== 'localhost') return false;
+  try { if (localStorage.getItem(key)) return false; } catch { return false; }
+  const born = Date.parse(me.metadata && me.metadata.creationTime || '') || 0;
+  if (born && born >= fromKey(UPG.from).getTime()) return false;                         // נרשם אחרי השדרוג – אין מה לבשר
+  if ($('home').classList.contains('hidden') || !$('loading').classList.contains('hidden') || !nbSnapOk
+    || document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap, #hcPanel')) { if (left) newsPopSoon(left - 1); return true; }
+  schLs('newsDay', todayKey()); try { localStorage.setItem(key, '1'); } catch {}
+  track('news_pop', { f: UPG.id });
+  upgDialog();
+  return true;
+}
+function upgDialog() {
+  dialog(d => {
+    d.classList.add('welcome-dlg', 'news-dlg');
+    d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-spark"/></svg></div><h3>${esc(UPG.t)}</h3><p>${esc(UPG.x)}</p>`;
+    const row = document.createElement('div'); row.className = 'row wl-end';
+    const go = document.createElement('button'); go.className = 'btn btn-primary wl-go'; go.textContent = UPG.go;
+    go.onclick = () => { closeDialog(); track('news_go', { f: UPG.id }); setTimeout(() => { const b = $('homeOcr'); if (b) b.click(); }, 250); };
+    const no = document.createElement('button'); no.className = 'btn btn-ghost'; no.textContent = 'אחר כך';
+    no.onclick = () => { closeDialog(); track('news_no', { f: UPG.id }); };
+    row.append(go, no); d.appendChild(row);
+  });
+}
+if (location.hostname === 'localhost') window.__upgTest = () => upgDialog();
 let newsT = 0;
 if (location.hostname === 'localhost') window.__newsTest = id => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; const f = NEWS.find(x => x.id === id) || NEWS[0]; dialog(d => { d.classList.add('welcome-dlg', 'news-dlg'); d.innerHTML = `<div class="wl-icon"><svg aria-hidden="true"><use href="#i-${f.ic}"/></svg></div><h3>${esc(typeof f.t === 'function' ? f.t() : f.t)}</h3><p>${esc(typeof f.x === 'function' ? f.x() : f.x)}</p><div class="row wl-end"><button class="btn btn-primary wl-go">${f.go}</button><button class="btn btn-ghost">אחר כך</button></div>`; }); };   // רק לבדיקה מקומית
 function newsPopSoon(left = 10) {
@@ -11215,6 +11246,7 @@ function newsPopSoon(left = 10) {
     if (!me || shareParam) return;
     if (schLs('newsDay') === todayKey()) return;
     if (onbNew() && !onbDone()) return;                                                    // משתמש חדש – יש לו כבר דבר אחד ביום
+    if (upgPopMaybe(left)) return;                                                         // "האתר שודרג" – פעם אחת, לפני שאר החדשות
     if (schoolLoaded && !school) return;                                                   // קודם בית ספר וכיתה
     if ((schLs('pushPop') || {}).t > Date.now() - 12 * 36e5) return;                       // היום כבר קפץ חלון התזכורות
     if ($('home').classList.contains('hidden') || !$('loading').classList.contains('hidden') || !nbSnapOk
