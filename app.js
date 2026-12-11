@@ -7456,7 +7456,7 @@ async function ocrDialog(o = {}) {   // o.noIntro: מהכרטיס של המחב�
         if (txt && txt.replace(/<[^>]*>/g, '').trim().length > 40) {
           st.textContent = 'מבין את השיעור ומתקן...';
           aiKindNow = 'imp';   // לא נספר במכסת התמונות של התלמיד
-          const fx = await Promise.race([aiText(strong ? [MODEL_STRONG] : aiModels(true), ocCfg(1024, 'medium'), [...parts, OCR_FIX + '\n\n=== הקריאה הראשונה ===\n' + txt]).catch(() => ''), new Promise(r => setTimeout(() => r(''), exact ? 45000 : 30000))]);
+          const fx = await Promise.race([aiText(aiModels(true), ocCfg(1024, 'medium'), [...parts, OCR_FIX + '\n\n=== הקריאה הראשונה ===\n' + txt]).catch(() => ''), new Promise(r => setTimeout(() => r(''), exact ? 45000 : 30000))]);
           aiKindNow = 'ocr';
           let fc = String(fx || '').replace(/^```(?:html)?\s*/i, '').replace(/```\s*$/, '').trim();
           const plain = h => h.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().length, a = plain(txt), b = plain(fc);
