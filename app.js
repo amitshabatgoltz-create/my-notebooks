@@ -3438,6 +3438,7 @@ document.addEventListener('click', e => { const b = e.target.closest?.('.a11y-op
 // בינתיים כולם על המודל הקל. המודל החזק שמור למנוי פרו: כשיהיה מנוי, מספיק לשנות את isPro.
 const MODEL_LIGHT = 'gemini-3.5-flash-lite', MODEL_STRONG = 'gemini-3.5-flash';
 const isPro = () => false;
+// (11.12.2026, עמית: "שהתוצאות יהיו טובות יותר") סיכום, עבודה מהמורה, דף תרגול ושאלונים מבקשים את המודל החכם. השרת נותן אותו כל עוד נשארו למשתמש תשובות חכמות היום (FLASH_SMART_USER) ויש מכסה חינמית, ואחרת עובר לבד ל-Lite. המכסות לא משתנות
 const aiModels = strongFirst => !isPro() ? [MODEL_LIGHT] : strongFirst ? [MODEL_STRONG, MODEL_LIGHT] : [MODEL_LIGHT, MODEL_STRONG];
 let aiService = null;
 // 🔒 AI דרך השרת (functions/index.js): השרת סופר כל בקשה ואי אפשר לעקוף אותו.
@@ -3578,7 +3579,7 @@ async function runSummary(n, text, images, topics) {
   const box = document.createElement('div'); box.className = 'ai-box live-read';
   const dl = document.querySelector('#dialogRoot .dialog'); if (dl) { dl.classList.add('ai-result'); dl.insertBefore(box, dl.querySelector('.btn')); }
   aiKindNow = 'sum';
-  try { html = await aiText(aiModels(true), { temperature: 0.3, thinkingConfig: { thinkingBudget: 1024 } }, parts, t => { if (cancelled) return; const sp = document.querySelector('#dialogRoot .ai-spinner'); if (sp) sp.remove(); box.innerHTML = clean(t.replace(/^```(?:html)?\s*/i, '')); box.scrollTop = box.scrollHeight; }); }
+  try { html = await aiText([MODEL_STRONG], { temperature: 0.3, thinkingConfig: { thinkingBudget: 1024 } }, parts, t => { if (cancelled) return; const sp = document.querySelector('#dialogRoot .ai-spinner'); if (sp) sp.remove(); box.innerHTML = clean(t.replace(/^```(?:html)?\s*/i, '')); box.scrollTop = box.scrollHeight; }); }
   catch (e) { lastErr = e; }
   if (cancelled) return;
   if (!html) { showAiError(lastErr); return; }
@@ -7821,7 +7822,7 @@ async function qaDialog() {
         }
         const parts = [QA_PROMPT, `=== המחברת: "${n ? n.title : $('title').value}" ===\n${text || '(רק תמונות)'}`, ...images.slice(0, 6), `=== השאלות ===\n${q || '(השאלות בתמונה המצורפת)'}`, ...qParts];
         const live = document.createElement('div'); live.className = 'ai-box live-read'; d.insertBefore(live, row);
-        aiKindNow = 'qa'; const html0 = await aiText(aiModels(true), { temperature: 0.2, thinkingConfig: { thinkingBudget: 2048 } }, parts, t => { live.innerHTML = qaHtml(t); live.scrollTop = live.scrollHeight; });
+        aiKindNow = 'qa'; const html0 = await aiText([MODEL_STRONG], { temperature: 0.2, thinkingConfig: { thinkingBudget: 2048 } }, parts, t => { live.innerHTML = qaHtml(t); live.scrollTop = live.scrollHeight; });
         stop(); useOne('qa');
         closeDialog(); qaResult(n, qaHtml(html0));
       } catch (e) { stop(); console.error(e); showAiError(e); }
@@ -7935,7 +7936,7 @@ async function prDialog() {
         }
         if (q) parts.push('=== הטקסט של הדף ===\n' + q.slice(0, 60000));
         const live = document.createElement('div'); live.className = 'ai-box live-read'; d.insertBefore(live, row);
-        aiKindNow = 'pr'; const html0 = await aiText(aiModels(true), { temperature: 0.7, thinkingConfig: { thinkingBudget: 2048 } }, parts, t => { live.innerHTML = prHtml(t); live.scrollTop = live.scrollHeight; });
+        aiKindNow = 'pr'; const html0 = await aiText([MODEL_STRONG], { temperature: 0.7, thinkingConfig: { thinkingBudget: 2048 } }, parts, t => { live.innerHTML = prHtml(t); live.scrollTop = live.scrollHeight; });
         const html = prHtml(html0);
         if (!html.replace(/<[^>]*>/g, '').trim()) throw new Error('empty');
         stop(); useOne('pr');
@@ -8070,7 +8071,7 @@ async function wrDialog() {
         const live = document.createElement('div'); live.className = 'ai-box live-read'; d.insertBefore(live, row);
         aiKindNow = 'chat'; aiSearchNow = /מקור|העשרה|מחקר|נתונים/.test(q);
         let html0;
-        try { html0 = await aiText(aiModels(true), { temperature: 0.5, thinkingConfig: { thinkingBudget: 1024 } }, parts, t => { live.innerHTML = prHtml(t); live.scrollTop = live.scrollHeight; }); }
+        try { html0 = await aiText([MODEL_STRONG], { temperature: 0.5, thinkingConfig: { thinkingBudget: 1024 } }, parts, t => { live.innerHTML = prHtml(t); live.scrollTop = live.scrollHeight; }); }
         finally { aiSearchNow = false; }
         let html = prHtml(html0);
         if (!html.replace(/<[^>]*>/g, '').trim()) throw new Error('empty');
