@@ -31,6 +31,32 @@ const DOWN = { HIGH: 'MEDIUM', MEDIUM: 'LOW', LOW: 'LOW', MINIMAL: 'MINIMAL' }; 
 // Flash גם לשאלות קשות (עוזר, שאלונים, תרגול, סיכום) – כל עוד נשארה מכסה חינמית היום. משאירים ל-OCR לפחות 6 ביום
 const FLASH_KINDS = ['chat', 'qa', 'pr', 'sum'], FLASH_SMART_DAY = 12, FLASH_SMART_USER = 3;
 let flashDead = -1;   // היום (israelDay) שבו Flash כבר החזיר 429 – לא מנסים שוב עד מחר
+// (11.12.2026, עמית) עוד מודלים חזקים כגיבוי: לכל מודל של גוגל יש מכסה חינמית נפרדת. כשנגמר ל-3.5 Flash – עוברים ל-3 Flash ואז ל-2.5 Flash, ורק אז ל-Lite.
+// לכל מודל גיבוי תקרה יומית משלו לכל האתר (aiQuota/_site.strongUse), כדי שגם אם המפתח בתשלום – העלות נשארת קטנה
+const STRONG_ALT = ['gemini-3-flash-preview', 'gemini-2.5-flash'], STRONG_ALT_DAY = +process.env.AI_STRONG_ALT_DAY || 18;
+const strongDead = {};   // מודל גיבוי → היום שבו הוא החזיר 429/404
+const isStrong = m => m === OCR_MODEL || STRONG_ALT.includes(m);
+// ב-2.5 אין thinkingLevel – רק thinkingBudget
+const cfgFor = (m, c) => { if (!/^gemini-2\./.test(m) || !c.thinkingConfig || !c.thinkingConfig.thinkingLevel) return c; const b = { MINIMAL: 0, LOW: 512, MEDIUM: 2048, HIGH: 6144 }[c.thinkingConfig.thinkingLevel]; return { ...c, thinkingConfig: { thinkingBudget: b === undefined ? 1024 : b } }; };
+// תופס מקום אצל אחד ממודלי הגיבוי (אם נשאר היום). מחזיר את שם המודל או null
+async function takeStrongAlt() {
+  const day = israelDay(), ref = db.doc('aiQuota/_site');
+  for (const m of STRONG_ALT) {
+    if (strongDead[m] === day) continue;
+    try {
+      const ok = await db.runTransaction(async tx => {
+        const sn = await tx.get(ref); const g = sn.exists ? sn.data() : {};
+        const use = g.strongDay === day && g.strongUse ? { ...g.strongUse } : {};
+        const k = m.replace(/\./g, '_');
+        if ((use[k] || 0) >= STRONG_ALT_DAY) return false;
+        use[k] = (use[k] || 0) + 1;
+        tx.set(ref, { strongDay: day, strongUse: use }, { merge: true }); return true;
+      });
+      if (ok) return m;
+    } catch (e) { console.warn('strong alt', String(e && e.message).slice(0, 80)); }
+  }
+  return null;
+}
 const OCR_MODEL = 'gemini-3.5-flash', OCR_FLASH_DAY = +process.env.AI_OCR_FLASH_DAY || 18, OCR_FLASH_USER = +process.env.AI_OCR_FLASH_USER || 2;   // לכל האתר / לכל משתמש ביום
 const MAX_BYTES = 24 * 1024 * 1024, MAX_PARTS = 40;
 // בעל האתר – בלי הגבלה. כמו באתר: SHA-256 של 'my-notebooks:' + האימייל, כדי שהאימייל לא יופיע בקוד
@@ -261,15 +287,17 @@ exports.ai = onCall({
         const g = sn.exists ? sn.data() : {}, u = un.exists ? un.data() : {};
         const day = israelDay(), used = g.flashDay === day ? (g.flashToday || 0) : 0;
         const mine = u.day === day ? ((u.counts && u.counts.flashc) || 0) : 0;
-        if (used >= FLASH_SMART_DAY || (!owner && mine >= FLASH_SMART_USER)) return false;
-        tx.set(ref, { flashDay: day, flashToday: used + 1 }, { merge: true });
+        if (!owner && mine >= FLASH_SMART_USER) return false;
+        const main = used < FLASH_SMART_DAY;
+        if (main) tx.set(ref, { flashDay: day, flashToday: used + 1 }, { merge: true });
         if (!owner) tx.set(uref, { day, counts: { flashc: mine + 1 } }, { merge: true });
-        return true;
+        return main ? 'main' : 'alt';
       });
       if (!ok) model = MODELS[0];
+      else if (ok === 'alt' || flashDead === israelDay()) model = (await takeStrongAlt()) || MODELS[0];
     } catch { model = MODELS[0]; }
     // Flash עם חשיבה גבוהה לוקח יותר מדקה – מספיק בינוני
-    if (model === OCR_MODEL && config.thinkingConfig && config.thinkingConfig.thinkingLevel === 'HIGH') config.thinkingConfig = { thinkingLevel: 'MEDIUM' };
+    if (isStrong(model) && config.thinkingConfig && config.thinkingConfig.thinkingLevel === 'HIGH') config.thinkingConfig = { thinkingLevel: 'MEDIUM' };
   }
   if (flashOcr) {
     try {
@@ -280,12 +308,14 @@ exports.ai = onCall({
         const g = sn.exists ? sn.data() : {}, u = un.exists ? un.data() : {};
         const day = israelDay(), used = g.flashDay === day ? (g.flashToday || 0) : 0;
         const mine = u.day === day ? ((u.counts && u.counts.flash) || 0) : 0;   // נשמר בתוך counts, ש-takeOne שומר עליו
-        if (used >= OCR_FLASH_DAY || (!owner && mine >= flashMine)) return false;
-        tx.set(ref, { flashDay: day, flashToday: used + 1 }, { merge: true });
+        if (!owner && mine >= flashMine) return false;
+        const main = used < OCR_FLASH_DAY;
+        if (main) tx.set(ref, { flashDay: day, flashToday: used + 1 }, { merge: true });
         if (!owner) tx.set(uref, { day, counts: { flash: mine + 1 } }, { merge: true });
-        return true;
+        return main ? 'main' : 'alt';
       });
-      if (!ok || flashDead === israelDay()) model = MODELS[0];
+      if (!ok) model = MODELS[0];
+      else if (ok === 'alt' || flashDead === israelDay()) model = (await takeStrongAlt()) || MODELS[0];
     } catch { model = MODELS[0]; }
   }
 
@@ -336,25 +366,30 @@ exports.ai = onCall({
     const heavy = contents[0].parts.some(p => p.inlineData) || kind === 'ocr';
     // (24.11.2026, נמדד: תמונה שעוברת חוזרת תוך 1–3 שנ'; כשגוגל עמוסים בקשה יכולה להיתקע דקה-שתיים ואז 503) – אז ניסיונות קצרים ורבים
     const deep = config.thinkingConfig && /HIGH|MEDIUM/.test(config.thinkingConfig.thinkingLevel);
-    const tmo = m => m === OCR_MODEL ? 45000 : heavy ? (deep ? 40000 : 25000) : deep ? 45000 : 30000;
+    const tmo = m => isStrong(m) ? 45000 : heavy ? (deep ? 40000 : 25000) : deep ? 45000 : 30000;
     const lim = { ...config, httpOptions: { timeout: tmo(model) } };
     const no429 = new Set();   // מודלים שכבר אמרו "נגמרה המכסה" – לא מנסים אותם שוב בבקשה הזאת
     const tStart = Date.now();
     // עומס אצל גוגל הוא לכל מודל בנפרד: קודם קופצים מיד למודל קל אחר (בלי לחכות), ורק אחר כך מחכים ומנסים שוב (24.11.2026)
     // אחרי כל כישלון החשיבה יורדת רמה, אז קודם שוב אותו מודל מהיר (בחשיבה נמוכה יותר הוא כמעט תמיד עונה תוך שנייה), ורק אז הגיבוי
-    const plan = [[model, 0], [MODELS[0], 0], [MODELS[0], 800], [ALT_LITE[0], 800], [MODELS[0], 2000], [ALT_LITE[0], 2500], [MODELS[0], 3500], [MODELS[0], 5000]];
+    // מודל חזק שנגמרה לו המכסה – קודם מנסים את מודלי הגיבוי החזקים (כל אחד פעם אחת), ורק אז Lite
+    const altPlan = isStrong(model) ? STRONG_ALT.filter(m => m !== model).map(m => [m, 0]) : [];
+    const plan = [[model, 0], ...altPlan, [MODELS[0], 0], [MODELS[0], 800], [ALT_LITE[0], 800], [MODELS[0], 2000], [ALT_LITE[0], 2500], [MODELS[0], 3500], [MODELS[0], 5000]];
     let last;
     for (const [m, wait] of plan) {
       if (Date.now() - tStart > (heavy || deep ? 90000 : 60000)) break;   // תקרה לכל הניסיונות יחד
       if (no429.has(m)) continue;
+      if (STRONG_ALT.includes(m) && m !== model && strongDead[m] === israelDay()) continue;
+      if (STRONG_ALT.includes(m) && m !== model && !STRONG_ALT.includes(model) && !no429.has(OCR_MODEL)) continue;   // גיבוי חזק רק אחרי שהחזק הראשון נכשל על מכסה
       if (wait) await new Promise(ok => setTimeout(ok, wait));
       model = m; lim.httpOptions = { timeout: tmo(m) };
-      try { return await run(lim); }
+      try { return await run(cfgFor(m, lim)); }
       catch (e) {
         last = e; if (sent) throw e;
         const msg = String(e && e.message);
         // Flash: נגמרה המכסה / לא קיים – ישר ל-Lite
-        if (model === OCR_MODEL && /429|RESOURCE_EXHAUSTED|quota|404|NOT_FOUND|not found/i.test(msg)) { flashDead = israelDay(); console.warn('flash off, using lite', msg.slice(0, 160)); continue; }
+        if (model === OCR_MODEL && /429|RESOURCE_EXHAUSTED|quota|404|NOT_FOUND|not found/i.test(msg)) { flashDead = israelDay(); no429.add(model); console.warn('flash off, trying backup strong', msg.slice(0, 160)); continue; }
+        if (STRONG_ALT.includes(model) && /429|RESOURCE_EXHAUSTED|quota|404|NOT_FOUND|not found/i.test(msg)) { strongDead[model] = israelDay(); no429.add(model); console.warn('strong backup off', model, msg.slice(0, 160)); continue; }
         // מכסה של מודל אחד נגמרה – לכל מודל יש מכסה נפרדת, אז ממשיכים לבא בתור (ולא מנסים את זה שוב)
         if (/429|RESOURCE_EXHAUSTED|quota/i.test(msg) && !/prepayment|credits|billing/i.test(msg)) { no429.add(model); console.warn('quota, next model', model, msg.slice(0, 120)); continue; }
         // הגדרה שהמודל לא מקבל (400) – פעם אחת בלי רמת חשיבה ורזולוציה
