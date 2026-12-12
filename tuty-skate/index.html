@@ -90,7 +90,9 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
       <tr><td>לייזר פליפ</td><td>⬇ ⬅ ↖</td><td>H</td></tr>
       <tr><td>אימפוסיבל</td><td>⬆ ואז ⬇</td><td>P</td></tr>
       <tr><td>סלטה אחורה / קדימה</td><td>🎮 LB / RB</td><td>Q / E</td></tr>
-      <tr><td>גראב (באוויר)</td><td>🎮 LT · להחזיק ⬇</td><td>Shift</td></tr>
+      <tr><td>גראב (באוויר)</td><td>🎮 LT / RT · להחזיק ⬇</td><td>Shift</td></tr>
+      <tr><td>סוגי גראב</td><td colspan="2">גראב + סטיק שמאל / חצים: ⬆ Nosegrab · ⬇ Tailgrab · ⬅ Melon · ➡ Stalefish · להחזיק הרבה = Tweaked</td></tr>
+      <tr><td>סוגי גריינד</td><td colspan="2">על המעקה + סטיק שמאל / חצים: ⬆ Nose Grind · ⬇ 5‑0 · ➡ Crooked · ⬅ Smith · מסתובבים 90° לפני המעקה = Boardslide</td></tr>
       <tr><td>מנואל (על הקרקע)</td><td>להחזיק ⬇</td><td>Shift</td></tr>
       <tr><td>פאוורסלייד</td><td>🎮 LT כשנוסעים מהר</td><td>↓ מהר</td></tr>
     </table>
@@ -500,7 +502,7 @@ function drawTrail() {
 }
 
 /* ===== game controller (Gamepad API, standard mapping) ===== */
-const pad = { prev: [], lt: false, connected: false };
+const pad = { prev: [], lt: false, rt: false, connected: false };
 addEventListener('gamepadconnected', () => { pad.connected = true; document.documentElement.classList.add('haspad'); if (running) pop('🎮 שלט מחובר!'); });
 function rumble(strong, weak, ms) {
   const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(g => g);
@@ -514,7 +516,7 @@ function pollPad() {
   const hit = i => btn(i) && !pad.prev[i];
   const dz = v => Math.abs(v) < 0.18 ? 0 : v;
   const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
-  out.active = true;
+  out.active = true; out.dx = lx + (btn(15) ? 1 : 0) - (btn(14) ? 1 : 0); out.dy = -ly + (btn(12) ? 1 : 0) - (btn(13) ? 1 : 0); pad.rt = btn(7);
   out.steer = -lx + (btn(14) ? 1 : 0) - (btn(15) ? 1 : 0);
   out.push = btn(7) || btn(12) || ly < -0.6;
   out.brake = btn(6) || btn(13) || ly > 0.7;
@@ -672,10 +674,12 @@ function tryGrind() {
     const v = P.vx * g.ux + P.vz * g.uz, sign = v >= 0 ? 1 : -1;
     P.mode = 'grind'; P.grind = { g, u, sign, t: 0 };
     P.s = Math.max(3, Math.abs(v)); P.yaw = Math.atan2(g.ux * sign, g.uz * sign);
-    P.fakie = Math.abs(wrap(P.bodyYaw - P.yaw)) > Math.PI / 2;
+    const rel = Math.abs(wrap(P.bodyYaw - P.yaw)), bs = rel > 0.9 && rel < Math.PI - 0.9;
+    P.fakie = rel > Math.PI / 2;
     P.y = g.h; P.pitch = 0;
     addAirTricks();
-    addTrick(g.ledge ? '50-50 Ledge' : '50-50 Grind', 200); sLand();
+    P.grind.type = bs ? 'board' : (dirName ? GRIND_DIR[dirName] : 'fifty');
+    endGrab(); addTrick(GRINDS_T[P.grind.type].n + (g.ledge ? ' (לדג׳)' : ''), GRINDS_T[P.grind.type].p); sLand();
     return true;
   }
   return false;
@@ -689,9 +693,10 @@ function addAirTricks() {
 
 function stepAir(dt, steer) {
   P.air += dt; P.vy -= G * dt;
-  if (steer) { P.bodyYaw += steer * 7.5 * dt; P.spin += steer * 7.5 * dt; }
+  if (steer && !(P.grab > 0)) { P.bodyYaw += steer * 7.5 * dt; P.spin += steer * 7.5 * dt; }
   if (P.bflip) { P.bflip.t += dt; if (P.bflip.t >= P.bflip.dur) flipDone(); }
-  if (holdGrab && !P.trick) P.grab += dt; else if (P.grab > 0) endGrab();
+  if (holdGrab && !P.trick) { if (P.grab === 0) P.grabType = dirName ? GRAB_DIR[dirName] : 'indy'; else if (P.grabType === 'indy' && dirName) P.grabType = GRAB_DIR[dirName]; P.grab += dt; }
+  else if (P.grab > 0) endGrab();
   if (P.trick) {
     P.trick.t += dt;
     if (P.trick.t >= P.trick.dur) trickDone();
@@ -709,8 +714,19 @@ function stepAir(dt, steer) {
   P.pitch += (0 - P.pitch) * Math.min(1, dt * (P.vert ? 3 : 8));
 }
 
+const GRINDS_T = {
+  fifty: { n: '50-50', p: 200 }, five: { n: '5-0', p: 250 }, nose: { n: 'Nose Grind', p: 250 },
+  crook: { n: 'Crooked Grind', p: 300 }, smith: { n: 'Smith Grind', p: 300 }, board: { n: 'Boardslide', p: 300 },
+};
+const GRIND_DIR = { up: 'nose', down: 'five', right: 'crook', left: 'smith' };
+const GPOSE = { fifty: {}, five: { bx: -0.28, dz: 0.2 }, nose: { bx: 0.28, dz: -0.2 }, crook: { bx: 0.25, dz: -0.2, ry: 0.35, rz: 0.2 },
+  smith: { bx: -0.25, dz: 0.2, ry: -0.15, rz: -0.35 }, board: { bs: 1 }, none: {} };
+const GRABS = { indy: { n: 'Indy', bx: 0.35, bz: 0 }, nose: { n: 'Nosegrab', bx: -0.55, bz: 0 }, tail: { n: 'Tailgrab', bx: 0.65, bz: 0 },
+  melon: { n: 'Melon', bx: 0.2, bz: -0.45 }, stale: { n: 'Stalefish', bx: 0.2, bz: 0.45 } };
+const GRAB_DIR = { up: 'nose', down: 'tail', left: 'melon', right: 'stale' };
+const gp = { bx: 0, dz: 0, ry: 0, rz: 0, bs: 0 };
 function flipDone() { addTrick(P.bflip.dir < 0 ? 'Backflip' : 'Frontflip', 1200); P.bflip = null; P.flipDone++; }
-function endGrab() { if (P.grab > 0.25) addTrick('Indy Grab', 150 + Math.round(P.grab * 400)); P.grab = 0; }
+function endGrab() { if (P.grab > 0.25) { const tw = P.grab > 0.8, G2 = GRABS[P.grabType] || GRABS.indy; addTrick((tw ? 'Tweaked ' : '') + G2.n, 150 + Math.round(P.grab * 400) + (tw ? 200 : 0)); } P.grab = 0; }
 const LOG = [];
 function land() {
   rumble(0.35, 0.5, 90);
@@ -743,6 +759,7 @@ function stepGrind(dt, ollieKey) {
   const gr = P.grind, g = gr.g;
   gr.t += dt; gr.u += gr.sign * P.s * dt / g.len; P.s -= 0.5 * dt;
   combo.base += 150 * dt; drawCombo();
+  if (gr.type !== 'board' && dirName && GRIND_DIR[dirName] !== gr.type) { gr.type = GRIND_DIR[dirName]; addTrick(GRINDS_T[gr.type].n, 150); }
   P.x = g.a[0] + g.dx * gr.u; P.z = g.a[1] + g.dz * gr.u; P.y = g.h;
   if (ollieKey) { P.grind = null; ollie(true); return; }
   if (gr.u < 0 || gr.u > 1 || P.s < 1) {
@@ -754,7 +771,7 @@ function stepGrind(dt, ollieKey) {
 
 const KEYT = { KeyJ: 'kick', KeyZ: 'kick', KeyK: 'heel', KeyX: 'heel', KeyL: 'shuv', KeyC: 'shuv', KeyN: 'fsshuv',
   KeyU: 'tre', KeyI: 'varialkick', KeyO: 'varialheel', KeyP: 'imp', KeyH: 'laser' };
-let holdGrab = false, manualHeld = false, touchHold = false;
+let holdGrab = false, manualHeld = false, touchHold = false, dirName = null;
 /* ================= main loop ================= */
 const clock = new THREE.Clock();
 const camPos = new THREE.Vector3(0, 4, -22), look = new THREE.Vector3();
@@ -775,8 +792,11 @@ function tick() {
   let flickTrick = null;
   for (const c of pressed) { if (KEYT[c]) flickTrick = KEYT[c]; if (c.startsWith('T:')) flickTrick = c.slice(2); }
   const flipReq = pressed.has('KeyQ') ? -1 : pressed.has('KeyE') ? 1 : 0;
+  let dX = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0) + (stick.id !== null ? stick.x : 0) + (gpIn.dx || 0);
+  let dY = (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0) - (stick.id !== null ? stick.y : 0) + (gpIn.dy || 0);
+  dirName = Math.hypot(dX, dY) < 0.5 ? null : Math.abs(dY) >= Math.abs(dX) ? (dY > 0 ? 'up' : 'down') : (dX > 0 ? 'right' : 'left');
   const shift = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchHold;
-  holdGrab = running && (shift || pad.lt || gManual(mouseG) || gManual(padG));
+  holdGrab = running && (shift || pad.lt || pad.rt || gManual(mouseG) || gManual(padG));
   manualHeld = running && (shift || gManual(mouseG) || gManual(padG));
   pressed.clear();
   const applyFlick = () => { if (!running) return; if (flickTrick) startTrick(flickTrick); if (flipReq) startFlip(flipReq); };
@@ -810,20 +830,24 @@ function tick() {
 
   // board tricks
   P.slideAmt += ((P.slide && P.mode === 'ground' ? 1 : 0) - P.slideAmt) * Math.min(1, dt * 10);
+  { const gT = P.mode === 'grind' && P.grind ? GPOSE[P.grind.type] : GPOSE.none;
+    for (const k in gp) gp[k] += ((gT[k] || 0) - gp[k]) * Math.min(1, dt * 14);
+    flipIn.rotation.y = gp.bs * Math.PI / 2; }
   if (P.trick) {
     const T = TRICKS[P.trick.kind];
+    boardPivot.position.z = 0; riderG.position.z = 0;
     const k = clamp(P.trick.t / P.trick.dur, 0, 1), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
     boardPivot.rotation.set(e * TAU * (T.x || 0), e * TAU * (T.y || 0), e * TAU * (T.z || 0));
     boardPivot.position.y = 0.09 + Math.sin(k * Math.PI) * 0.25;
     riderG.position.y = DECK_TOP + Math.sin(k * Math.PI) * 0.32;
     riderG.rotation.y = 0;
   } else if (P.mode !== 'bail') {
-    const g = P.mode === 'air' && P.grab > 0 ? Math.min(1, P.grab * 6) : 0;     // grab: tuck + board up
-    const m = P.manual ? 1 : 0;
-    boardPivot.rotation.set(-0.24 * m + 0.35 * g, P.slideAmt * 1.25, 0);
-    boardPivot.position.y = 0.09 + 0.09 * m + 0.16 * g;
-    riderG.position.y = DECK_TOP + 0.08 * m + 0.04 * g;
-    riderG.rotation.set(-0.08 * m, P.slideAmt * 1.1, 0);
+    const g = P.mode === 'air' && P.grab > 0 ? Math.min(1, P.grab * 6) * (P.grab > 0.8 ? 1.5 : 1) : 0;     // grab: tuck + board up
+    const GR = GRABS[P.grabType] || GRABS.indy, m = P.manual ? 1 : 0, lift = Math.abs(gp.bx) * 0.22 - gp.bs * 0.07;
+    boardPivot.rotation.set(-0.24 * m + GR.bx * g + gp.bx, P.slideAmt * 1.25 + gp.ry, GR.bz * g + gp.rz);
+    boardPivot.position.set(0, 0.09 + 0.09 * m + 0.16 * g + lift, gp.dz);
+    riderG.position.set(0, DECK_TOP + 0.08 * m + 0.04 * g + lift, gp.dz * 0.6);
+    riderG.rotation.set(-0.08 * m + gp.bx * 0.35, P.slideAmt * 1.1 + gp.ry * 0.5, gp.rz * 0.4 + GR.bz * g * 0.3);
   }
   if (P.bflip) { const k = clamp(P.bflip.t / P.bflip.dur, 0, 1), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; flipG.rotation.set(0, 0, P.bflip.dir * e * TAU); }
   else flipG.rotation.set(0, 0, 0);
