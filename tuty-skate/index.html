@@ -13,6 +13,7 @@
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;background:#7cc8ff;font:16px/1.4 Rubik,system-ui,sans-serif;color:var(--ink)}
 canvas{display:block;touch-action:none}
+#trail{position:fixed;inset:0;pointer-events:none;z-index:2}
 #hud{position:fixed;inset:12px 12px auto 12px;display:flex;gap:8px;align-items:center;pointer-events:none;flex-wrap:wrap}
 .chip{background:var(--card);border-radius:999px;padding:7px 15px;font-weight:800;box-shadow:0 3px 0 var(--deep);font-size:18px;display:flex;gap:6px;align-items:center}
 .chip.title{background:var(--red);color:#fff}
@@ -59,6 +60,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 </div>
 <div id="combo"><div class="list" id="clist"></div><div class="pts" id="cpts"></div></div>
 <div id="pop"></div>
+<canvas id="trail"></canvas>
 
 <div class="over" id="start">
   <div class="card">
@@ -73,6 +75,9 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
       <kbd>K</kbd><span>היל-פליפ (באוויר)</span>
       <kbd>L</kbd><span>שוב-איט (באוויר)</span>
     </div>
+    <p style="font-size:15px;background:#fff3c4;border-radius:12px;padding:8px 10px"><b>טריקים עם החלקה (עכבר או אצבע):</b> מושכים <b>למטה</b> ואז זורקים <b>למעלה</b> = אולי.
+    למטה ואז למעלה‑<b>ימינה</b> = קיקפליפ · למעלה‑<b>שמאלה</b> = היל‑פליפ · למטה ואז <b>הצידה</b> = שוב‑איט.
+    באוויר: החלקה מהירה לכל כיוון = עוד טריק.</p>
     <p style="font-size:14px">גריינד: נוחתים על מעקה או על קצה של לדג'. רמפה גדולה בצדדים: נוסעים אליה מהר וטסים למעלה.</p>
     <div class="bar"><i id="loadbar"></i></div>
     <div id="loadtxt">מכין את הקרש…</div>
@@ -119,7 +124,7 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x7cc8ff);
 scene.fog = new THREE.Fog(0x7cc8ff, 45, 95);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 250);
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 250);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x8a7a66, 1.35));
 const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
@@ -411,6 +416,47 @@ st.addEventListener('pointerup', stickEnd); st.addEventListener('pointercancel',
 for (const [id, code] of [['bollie', 'Space'], ['bflip', 'KeyJ'], ['bshuv', 'KeyL']])
   $(id).addEventListener('pointerdown', e => { e.preventDefault(); pressed.add(code); });
 
+/* ===== flick: pull back (down) then flick up / sideways ===== */
+const fl = { id: null, x: 0, y: 0, gx: 0, gy: 0, gathered: false, t: 0 };
+const trail = $('trail'), tctx = trail.getContext('2d'); let trailPts = [];
+function flickFire(code) { pressed.add(code); fl.gathered = false; fl.x = fl.gx; fl.y = fl.gy; }
+function flickDown(e) {
+  if (!running) return;
+  fl.id = e.pointerId; fl.x = fl.gx = e.clientX; fl.y = fl.gy = e.clientY; fl.gathered = false; fl.t = performance.now();
+  trailPts = [[e.clientX, e.clientY, performance.now()]];
+}
+function flickMove(e) {
+  if (e.pointerId !== fl.id) return;
+  const cx = e.clientX, cy = e.clientY; trailPts.push([cx, cy, performance.now()]);
+  if (!fl.gathered) {
+    if (cy - fl.y > 22) { fl.gathered = true; fl.gx = cx; fl.gy = cy; }
+    else if (P.mode === 'air' && Math.hypot(cx - fl.x, cy - fl.y) > 40) {   // in the air: flick without gather
+      const dx = cx - fl.x, up = fl.y - cy;
+      flickFire(Math.abs(dx) > up * 1.4 ? 'FShuv' : dx > 18 ? 'FKick' : dx < -18 ? 'FHeel' : 'FKick');
+      fl.x = cx; fl.y = cy;
+    }
+    return;
+  }
+  if (cy > fl.gy) { fl.gy = cy; fl.gx = cx; }          // keep pulling back
+  const dx = cx - fl.gx, up = fl.gy - cy;
+  if (up > 34) flickFire(dx > up * 0.45 ? 'FPopKick' : dx < -up * 0.45 ? 'FPopHeel' : 'FPop');
+  else if (Math.abs(dx) > 46 && up < Math.abs(dx) * 0.6) flickFire('FPopShuv');
+}
+function flickUp(e) { if (e.pointerId === fl.id) fl.id = null; }
+renderer.domElement.addEventListener('pointerdown', flickDown);
+addEventListener('pointermove', flickMove);
+addEventListener('pointerup', flickUp); addEventListener('pointercancel', flickUp);
+function drawTrail() {
+  const W = trail.width = innerWidth, Hh = trail.height = innerHeight, nowT = performance.now();
+  trailPts = trailPts.filter(q => nowT - q[2] < 350); if (trailPts.length < 2) return;
+  tctx.lineCap = 'round'; tctx.lineJoin = 'round';
+  for (let i = 1; i < trailPts.length; i++) {
+    const a = trailPts[i - 1], b = trailPts[i], k = 1 - (nowT - b[2]) / 350;
+    tctx.strokeStyle = `rgba(255,255,255,${0.75 * k})`; tctx.lineWidth = 3 + 9 * k;
+    tctx.beginPath(); tctx.moveTo(a[0], a[1]); tctx.lineTo(b[0], b[1]); tctx.stroke();
+  }
+}
+
 /* ================= game state ================= */
 const P = {
   x: 0, y: 0, z: -14, yaw: 0, s: 0, fakie: false, mode: 'ground',
@@ -615,13 +661,17 @@ function tick() {
     if (stick.id !== null) steer -= stick.x;
     steer = clamp(steer, -1, 1);
   }
-  const ollieKey = running && pressed.has('Space');
+  const fPop = ['FPop', 'FPopKick', 'FPopHeel', 'FPopShuv'].find(c => pressed.has(c));
+  const ollieKey = running && (pressed.has('Space') || !!fPop);
+  let flickTrick = fPop === 'FPopKick' ? 'kick' : fPop === 'FPopHeel' ? 'heel' : fPop === 'FPopShuv' ? 'shuv' : null;
+  if (pressed.has('FKick')) flickTrick = 'kick'; if (pressed.has('FHeel')) flickTrick = 'heel'; if (pressed.has('FShuv')) flickTrick = 'shuv';
   if (running) {
     if (pressed.has('KeyJ') || pressed.has('KeyZ')) startTrick('kick');
     if (pressed.has('KeyK') || pressed.has('KeyX')) startTrick('heel');
     if (pressed.has('KeyL') || pressed.has('KeyC')) startTrick('shuv');
   }
   pressed.clear();
+  const applyFlick = () => { if (flickTrick && running) startTrick(flickTrick); };
 
   // physics with small substeps
   const n = 3, h = dt / n;
@@ -636,6 +686,7 @@ function tick() {
       if (P.bail <= 0) { P.mode = 'ground'; P.s = 0; P.fakie = false; P.y = H(P.x, P.z); P.pitch = 0; board.rotation.set(0, 0, 0); boardPivot.rotation.set(0, 0, 0); boardPivot.position.set(0, 0.09, 0); riderG.rotation.set(0, 0, 0); riderG.position.set(0, DECK_TOP, 0); play('Ride', 0.2); }
     }
   }
+  applyFlick();
   if (done) P.s = Math.max(0, P.s - 6 * dt);
 
   // timer
@@ -694,12 +745,12 @@ function tick() {
   // camera: chase behind travel direction
   const travelYaw = P.mode === 'air' ? (Math.hypot(P.vx, P.vz) > 1 ? Math.atan2(P.vx, P.vz) : camYaw) : P.yaw;
   if (!P.vert) camYaw += wrap(travelYaw - camYaw) * Math.min(1, dt * (P.mode === 'air' ? 1.2 : 2.6));
-  const dist = 6.2, ch = 2.6;
+  const dist = 4.4, ch = 1.45;
   const want = new THREE.Vector3(P.x - Math.sin(camYaw) * dist, Math.max(P.y * 0.6, 0) + ch, P.z - Math.cos(camYaw) * dist);
   want.x = clamp(want.x, -HALF + 0.5, HALF - 0.5); want.z = clamp(want.z, -HALF - 0.8, HALF + 0.8);
-  want.y = Math.max(want.y, H(want.x, want.z) + 1.2);
+  want.y = Math.max(want.y, H(want.x, want.z) + 0.9);
   camPos.lerp(want, Math.min(1, dt * 5)); camera.position.copy(camPos);
-  look.set(P.x, P.y + 1.0, P.z); camera.lookAt(look);
+  look.set(P.x, P.y + 0.85, P.z); camera.lookAt(look); drawTrail();
   sun.position.set(P.x + 10, 22, P.z + 6); sun.target.position.set(P.x, 0, P.z);
 
   renderer.render(scene, camera);
