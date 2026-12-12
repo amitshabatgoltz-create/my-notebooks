@@ -26,6 +26,7 @@ canvas{display:block;touch-action:none}
 #combo .pts{font-weight:900;font-size:30px;color:var(--gold);text-shadow:0 3px 0 var(--deep)}
 #pop{position:fixed;top:38%;left:50%;transform:translate(-50%,-50%);font-weight:900;font-size:44px;color:var(--gold);text-shadow:0 4px 0 var(--deep);pointer-events:none;opacity:0;transition:opacity .25s,transform .25s;direction:ltr;white-space:nowrap}
 #pop.bad{color:#fff}
+.tt{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px;direction:rtl}.tt td,.tt th{padding:3px 6px;border-bottom:1px solid #eee;text-align:right}.tt th{background:#fff3c4}.more summary{cursor:pointer;font-weight:800;font-size:16px}
 .over{position:fixed;inset:0;display:grid;place-items:center;background:rgba(125,13,23,.38);padding:16px;z-index:5;overflow:auto}
 .card{background:var(--card);border-radius:28px;max-width:480px;width:100%;padding:26px 24px 22px;box-shadow:0 8px 0 var(--deep);text-align:center}
 .card h1{font-size:44px;line-height:1.05;margin:0 0 6px;color:var(--red);font-weight:900}
@@ -44,7 +45,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #stick{position:absolute;left:20px;bottom:24px;width:136px;height:136px;border-radius:50%;background:rgba(255,255,255,.35);border:3px solid rgba(255,255,255,.85);pointer-events:auto;touch-action:none}
 #knob{position:absolute;left:37px;top:37px;width:56px;height:56px;border-radius:50%;background:#fff;box-shadow:0 3px 0 var(--deep)}
 #tbtns{position:absolute;right:14px;bottom:22px;display:grid;grid-template-columns:auto auto;gap:10px;pointer-events:auto;direction:ltr}
-#tbtns button{padding:12px 16px;font-size:17px;min-width:84px}
+#tbtns button{padding:10px 14px;font-size:16px;min-width:80px}
+#tbtns #bgrab.on{background:#ffd23f}
 #tbtns .ollie{grid-column:1/3;background:var(--red);box-shadow:0 4px 0 var(--deep);font-size:20px}
 @media (prefers-reduced-motion:reduce){#pop,.bar i{transition:none}}
 </style>
@@ -75,12 +77,26 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
       <kbd>K</kbd><span>היל-פליפ (באוויר)</span>
       <kbd>L</kbd><span>שוב-איט (באוויר)</span>
     </div>
-    <p style="font-size:15px;background:#fff3c4;border-radius:12px;padding:8px 10px"><b>טריקים עם החלקה (עכבר או אצבע):</b> מושכים <b>למטה</b> ואז זורקים <b>למעלה</b> = אולי.
-    למטה ואז למעלה‑<b>ימינה</b> = קיקפליפ · למעלה‑<b>שמאלה</b> = היל‑פליפ · למטה ואז <b>הצידה</b> = שוב‑איט.
-    באוויר: החלקה מהירה לכל כיוון = עוד טריק.</p>
-    <p style="font-size:15px;background:#e3f6ff;border-radius:12px;padding:8px 10px"><b>🎮 עם שלט (Xbox / PlayStation):</b> סטיק שמאל = נסיעה ופנייה · RT = דחיפה · LT = בלימה ·
-    <b>סטיק ימין</b>: למטה ואז למעלה = אולי, למעלה‑ימינה = קיקפליפ, למעלה‑שמאלה = היל‑פליפ, הצידה = שוב‑איט ·
-    כפתורים: A/✕ אולי · X/▢ קיקפליפ · B/◯ היל‑פליפ · Y/△ שוב‑איט · Start = להתחיל. השלט גם רוטט בנחיתה ובנפילה!</p>
+    <details class="more" open><summary>🛹 כל הטריקים</summary>
+    <table class="tt">
+      <tr><th>טריק</th><th>החלקה / סטיק ימני 🎮</th><th>מקש</th></tr>
+      <tr><td>אולי</td><td>⬇ ואז ⬆</td><td>רווח</td></tr>
+      <tr><td>קיקפליפ</td><td>⬇ ואז ↗</td><td>J</td></tr>
+      <tr><td>היל‑פליפ</td><td>⬇ ואז ↖</td><td>K</td></tr>
+      <tr><td>שוב‑איט</td><td>⬇ ואז ➡ / ⬅ (ולעזוב)</td><td>L / N</td></tr>
+      <tr><td>ואריאל קיקפליפ</td><td>⬇ ➡ ⬆</td><td>I</td></tr>
+      <tr><td>ואריאל היל‑פליפ</td><td>⬇ ⬅ ⬆</td><td>O</td></tr>
+      <tr><td>360 פליפ</td><td>⬇ ➡ ↗</td><td>U</td></tr>
+      <tr><td>לייזר פליפ</td><td>⬇ ⬅ ↖</td><td>H</td></tr>
+      <tr><td>אימפוסיבל</td><td>⬆ ואז ⬇</td><td>P</td></tr>
+      <tr><td>סלטה אחורה / קדימה</td><td>🎮 LB / RB</td><td>Q / E</td></tr>
+      <tr><td>גראב (באוויר)</td><td>🎮 LT · להחזיק ⬇</td><td>Shift</td></tr>
+      <tr><td>מנואל (על הקרקע)</td><td>להחזיק ⬇</td><td>Shift</td></tr>
+      <tr><td>פאוורסלייד</td><td>🎮 LT כשנוסעים מהר</td><td>↓ מהר</td></tr>
+    </table>
+    <p style="font-size:13px;margin:6px 0 0">🎮 שלט: סטיק שמאל = נסיעה · RT דחיפה · A אולי · X קיקפליפ · B היל‑פליפ · Y שוב‑איט · Start להתחיל.
+    טיפ: נוחתים ישר <b>למנואל</b> וממשיכים לטריק הבא = קומבו ענק!</p>
+    </details>
     <p style="font-size:14px">גריינד: נוחתים על מעקה או על קצה של לדג'. רמפה גדולה בצדדים: נוסעים אליה מהר וטסים למעלה.</p>
     <div class="bar"><i id="loadbar"></i></div>
     <div id="loadtxt">מכין את הקרש…</div>
@@ -101,6 +117,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 <div id="touch">
   <div id="stick"><div id="knob"></div></div>
   <div id="tbtns">
+    <button id="bsalto">סלטה</button><button id="bgrab">גראב</button>
     <button id="bflip">פליפ</button><button id="bshuv">שוב-איט</button>
     <button id="bollie" class="ollie">אולי</button>
   </div>
@@ -344,9 +361,11 @@ function makeBoard() {
 }
 const DECK_TOP = 0.103;
 const playerG = new THREE.Group(); playerG.rotation.order = 'YXZ'; scene.add(playerG);
-const boardPivot = new THREE.Group(); boardPivot.position.y = 0.09; playerG.add(boardPivot);
+const flipG = new THREE.Group(); flipG.position.y = 0.95; playerG.add(flipG);
+const flipIn = new THREE.Group(); flipIn.position.y = -0.95; flipG.add(flipIn);
+const boardPivot = new THREE.Group(); boardPivot.position.y = 0.09; boardPivot.rotation.order = 'YZX'; flipIn.add(boardPivot);
 const board = makeBoard(); board.position.y = -0.09; boardPivot.add(board);
-const riderG = new THREE.Group(); riderG.position.y = DECK_TOP; playerG.add(riderG);
+const riderG = new THREE.Group(); riderG.position.y = DECK_TOP; flipIn.add(riderG);
 
 /* ================= character ================= */
 let model = null, mixer = null, actions = {}, current = null;
@@ -416,39 +435,59 @@ st.addEventListener('pointerdown', e => { stick.id = e.pointerId; st.setPointerC
 st.addEventListener('pointermove', e => { if (e.pointerId === stick.id) stickMove(e); });
 const stickEnd = () => { stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
 st.addEventListener('pointerup', stickEnd); st.addEventListener('pointercancel', stickEnd);
-for (const [id, code] of [['bollie', 'Space'], ['bflip', 'KeyJ'], ['bshuv', 'KeyL']])
+{ const gb = $('bgrab'), on = v => e => { e.preventDefault(); touchHold = v; gb.classList.toggle('on', v); };
+  gb.addEventListener('pointerdown', on(true)); gb.addEventListener('pointerup', on(false)); gb.addEventListener('pointercancel', on(false)); gb.addEventListener('pointerleave', on(false)); }
+for (const [id, code] of [['bollie', 'Space'], ['bflip', 'KeyJ'], ['bshuv', 'KeyL'], ['bsalto', 'KeyQ']])
   $(id).addEventListener('pointerdown', e => { e.preventDefault(); pressed.add(code); });
 
-/* ===== flick: pull back (down) then flick up / sideways ===== */
-const fl = { id: null, x: 0, y: 0, gx: 0, gy: 0, gathered: false, t: 0 };
-const trail = $('trail'), tctx = trail.getContext('2d'); let trailPts = [];
-function flickFire(code) { pressed.add(code); fl.gathered = false; fl.x = fl.gx; fl.y = fl.gy; }
-function flickDown(e) {
-  if (!running) return;
-  fl.id = e.pointerId; fl.x = fl.gx = e.clientX; fl.y = fl.gy = e.clientY; fl.gathered = false; fl.t = performance.now();
-  trailPts = [[e.clientX, e.clientY, performance.now()]];
-}
-function flickMove(e) {
-  if (e.pointerId !== fl.id) return;
-  const cx = e.clientX, cy = e.clientY; trailPts.push([cx, cy, performance.now()]);
-  if (!fl.gathered) {
-    if (cy - fl.y > 22) { fl.gathered = true; fl.gx = cx; fl.gy = cy; }
-    else if (P.mode === 'air' && Math.hypot(cx - fl.x, cy - fl.y) > 40) {   // in the air: flick without gather
-      const dx = cx - fl.x, up = fl.y - cy;
-      flickFire(Math.abs(dx) > up * 1.4 ? 'FShuv' : dx > 18 ? 'FKick' : dx < -18 ? 'FHeel' : 'FKick');
-      fl.x = cx; fl.y = cy;
+/* ===== flick gestures (mouse / finger / right stick) =====
+   down→up ollie · down→up-right kickflip · down→up-left heelflip · down→side (release) shove-it
+   down→right→up 360 flip / varial kickflip · down→left→up laser flip / varial heelflip · up→down impossible
+   hold down on the ground = manual */
+const mkG = () => ({ ph: 'idle', side: 0, t0: 0 });
+function gMove(g, x, y) {               // x right, y down, ~stick units
+  const air = P.mode === 'air';
+  if (g.ph === 'idle') {
+    if (y > 0.55 && Math.abs(x) < 0.5) { g.ph = 'down'; g.side = 0; g.t0 = performance.now(); return; }
+    if (air && Math.hypot(x, y) > 0.8) {
+      const T = Math.abs(x) > Math.abs(y) * 1.3 ? (x > 0 ? 'shuv' : 'fsshuv') : y > 0 ? 'imp' : x > 0.25 ? 'kick' : x < -0.25 ? 'heel' : 'kick';
+      pressed.add('T:' + T); g.ph = 'spent'; return;
+    }
+    if (!air && y < -0.55 && Math.abs(x) < 0.5) g.ph = 'nup';
+    return;
+  }
+  if (g.ph === 'down') {
+    if (y > -0.2 && Math.abs(x) > 0.7) g.side = Math.sign(x);
+    if (y < -0.45) {
+      let T = x > 0.4 ? 'kick' : x < -0.4 ? 'heel' : null;
+      if (g.side > 0) T = x > 0.4 ? 'tre' : 'varialkick';
+      else if (g.side < 0) T = x < -0.4 ? 'laser' : 'varialheel';
+      pressed.add('POP'); if (T) pressed.add('T:' + T); g.ph = 'spent';
     }
     return;
   }
-  if (cy > fl.gy) { fl.gy = cy; fl.gx = cx; }          // keep pulling back
-  const dx = cx - fl.gx, up = fl.gy - cy;
-  if (up > 34) flickFire(dx > up * 0.45 ? 'FPopKick' : dx < -up * 0.45 ? 'FPopHeel' : 'FPop');
-  else if (Math.abs(dx) > 46 && up < Math.abs(dx) * 0.6) flickFire('FPopShuv');
+  if (g.ph === 'nup' && y > 0.45) { pressed.add('POP'); pressed.add('T:imp'); g.ph = 'spent'; }
 }
-function flickUp(e) { if (e.pointerId === fl.id) fl.id = null; }
-renderer.domElement.addEventListener('pointerdown', flickDown);
-addEventListener('pointermove', flickMove);
-addEventListener('pointerup', flickUp); addEventListener('pointercancel', flickUp);
+function gRelease(g) {
+  if (g.ph === 'down' && g.side) { pressed.add('POP'); pressed.add('T:' + (g.side > 0 ? 'shuv' : 'fsshuv')); }
+  g.ph = 'idle'; g.side = 0;
+}
+const gManual = g => g.ph === 'down' && !g.side && performance.now() - g.t0 > 280;
+const mouseG = mkG(), padG = mkG();
+const fl = { id: null, x: 0, y: 0 };
+const trail = $('trail'), tctx = trail.getContext('2d'); let trailPts = [];
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (!running) return;
+  fl.id = e.pointerId; fl.x = e.clientX; fl.y = e.clientY; gRelease(mouseG); mouseG.ph = 'idle';
+  trailPts = [[e.clientX, e.clientY, performance.now()]];
+});
+addEventListener('pointermove', e => {
+  if (e.pointerId !== fl.id) return;
+  trailPts.push([e.clientX, e.clientY, performance.now()]);
+  gMove(mouseG, (e.clientX - fl.x) / 60, (e.clientY - fl.y) / 60);
+});
+const flUp = e => { if (e.pointerId === fl.id) { fl.id = null; gRelease(mouseG); } };
+addEventListener('pointerup', flUp); addEventListener('pointercancel', flUp);
 function drawTrail() {
   const W = trail.width = innerWidth, Hh = trail.height = innerHeight, nowT = performance.now();
   trailPts = trailPts.filter(q => nowT - q[2] < 350); if (trailPts.length < 2) return;
@@ -461,7 +500,7 @@ function drawTrail() {
 }
 
 /* ===== game controller (Gamepad API, standard mapping) ===== */
-const pad = { prev: [], gathered: false, airArmed: true, connected: false };
+const pad = { prev: [], lt: false, connected: false };
 addEventListener('gamepadconnected', () => { pad.connected = true; document.documentElement.classList.add('haspad'); if (running) pop('🎮 שלט מחובר!'); });
 function rumble(strong, weak, ms) {
   const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(g => g);
@@ -484,17 +523,10 @@ function pollPad() {
   if (hit(2)) pressed.add('KeyJ');       // X / ▢  = kickflip
   if (hit(1)) pressed.add('KeyK');       // B / ◯  = heelflip
   if (hit(3)) pressed.add('KeyL');       // Y / △  = shove-it
-  // right stick flick: pull down, then flick up / up-right / up-left / sideways
-  const mag = Math.hypot(rx, ry);
-  if (ry > 0.6) pad.gathered = true;
-  if (pad.gathered) {
-    if (ry < -0.55) { pressed.add(rx > 0.45 ? 'FPopKick' : rx < -0.45 ? 'FPopHeel' : 'FPop'); pad.gathered = false; pad.airArmed = false; }
-    else if (Math.abs(rx) > 0.8 && ry < 0.35) { pressed.add('FPopShuv'); pad.gathered = false; pad.airArmed = false; }
-    else if (mag < 0.25) pad.gathered = false;
-  } else if (P.mode === 'air' && pad.airArmed && mag > 0.8) {
-    pressed.add(Math.abs(rx) > Math.abs(ry) * 1.3 ? 'FShuv' : rx >= 0 ? 'FKick' : 'FHeel'); pad.airArmed = false;
-  }
-  if (mag < 0.3) pad.airArmed = true;
+  if (hit(4)) pressed.add('KeyQ');       // LB = back flip
+  if (hit(5)) pressed.add('KeyE');       // RB = front flip
+  pad.lt = btn(6);
+  if (Math.hypot(rx, ry) > 0.28) gMove(padG, rx, ry); else if (padG.ph !== 'idle') gRelease(padG);
   pad.prev = gp.buttons.map(b => b.pressed || b.value > 0.5);
   return out;
 }
@@ -502,7 +534,7 @@ function pollPad() {
 /* ================= game state ================= */
 const P = {
   x: 0, y: 0, z: -14, yaw: 0, s: 0, fakie: false, mode: 'ground',
-  vx: 0, vy: 0, vz: 0, bodyYaw: 0, spin: 0, air: 0, vert: null,
+  vx: 0, vy: 0, vz: 0, bflip: null, grab: 0, manual: false, mT: 0, slide: false, slideAmt: 0, bodyYaw: 0, spin: 0, air: 0, vert: null,
   trick: null, flipDone: 0, grind: null, bail: 0, pushCd: 0, pitch: 0, roll: 0, visYaw: 0,
 };
 let combo = { list: [], base: 0 }, score = 0, timeLeft = 120, running = false, done = false;
@@ -528,7 +560,7 @@ function bank() {
 function lose(msg) { combo = { list: [], base: 0 }; drawCombo(); pop(msg, true); }
 
 function reset() {
-  Object.assign(P, { x: 0, y: 0, z: -14, yaw: 0, s: 0, fakie: false, mode: 'ground', vx: 0, vy: 0, vz: 0, bodyYaw: 0, visYaw: 0, spin: 0, air: 0, vert: null, trick: null, grind: null, bail: 0, pushCd: 0, pitch: 0 });
+  Object.assign(P, { x: 0, y: 0, z: -14, yaw: 0, s: 0, fakie: false, mode: 'ground', vx: 0, vy: 0, vz: 0, bodyYaw: 0, visYaw: 0, spin: 0, air: 0, vert: null, trick: null, grind: null, bail: 0, pushCd: 0, pitch: 0, bflip: null, grab: 0, manual: false, slide: false });
   P.y = H(P.x, P.z);
 }
 let camYaw = 0;
@@ -563,22 +595,43 @@ function zLimit(x) { return Math.abs(x) <= QP_X ? HALF + 1.2 : HALF; }
 function ollie(fromGrind) {
   const [dx, dz] = dirOf(P.yaw), t = fromGrind ? 0 : slopeBack(P.x, P.z, P.yaw), c = 1 / Math.sqrt(1 + t * t);
   P.mode = 'air'; P.vx = dx * P.s * c; P.vz = dz * P.s * c; P.vy = Math.max(0, P.s * t * c) + 6.0;
-  P.bodyYaw = P.yaw + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.vert = null; P.trick = null; P.flipDone = 0;
+  P.bodyYaw = P.yaw + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.vert = null; P.trick = null; P.flipDone = 0; P.bflip = null; P.grab = 0; P.manual = false;
   P.y += 0.02; sPop();
 }
+const TRICKS = {
+  kick: { n: 'Kickflip', p: 300, z: 1 }, heel: { n: 'Heelflip', p: 300, z: -1 },
+  shuv: { n: 'BS Shove-it', p: 250, y: 0.5, dur: 0.36 }, fsshuv: { n: 'FS Shove-it', p: 250, y: -0.5, dur: 0.36 },
+  varialkick: { n: 'Varial Kickflip', p: 500, z: 1, y: 0.5 }, varialheel: { n: 'Varial Heelflip', p: 500, z: -1, y: -0.5 },
+  tre: { n: '360 Flip', p: 800, z: 1, y: 1, dur: 0.5 }, laser: { n: 'Laser Flip', p: 850, z: -1, y: -1, dur: 0.5 },
+  imp: { n: 'Impossible', p: 600, x: 1, dur: 0.45 },
+};
 function startTrick(kind) {
-  if (P.mode !== 'air' || P.trick) return;
-  P.trick = { kind, t: 0, dur: kind === 'shuv' ? 0.36 : 0.42 };
+  if (P.mode !== 'air' || P.trick || !TRICKS[kind]) return;
+  P.trick = { kind, t: 0, dur: TRICKS[kind].dur || 0.42 };
 }
-const TRICKS = { kick: ['Kickflip', 300], heel: ['Heelflip', 300], shuv: ['Shove-it', 250] };
+function startFlip(dir) {
+  if (P.mode !== 'air' || P.bflip) return;
+  if (P.air < 0.3 && !P.vert) P.vy += 2.6;          // extra pop for the flip
+  P.bflip = { dir, t: 0, dur: 0.66 };
+}
+const trickDone = () => { const T = TRICKS[P.trick.kind]; addTrick(T.n, T.p); P.flipDone++; P.trick = null; };
 function bailNow(msg) {
   LOG.push('bail ' + (msg || ''));
   rumble(1, 1, 400);
-  P.mode = 'bail'; P.bail = 1.5; P.trick = null; P.grind = null; sBail(); lose(msg || 'אאוץ׳! נפלת');
+  P.mode = 'bail'; P.bail = 1.5; P.trick = null; P.grind = null; P.bflip = null; P.grab = 0; P.manual = false; combo = { list: [], base: 0 }; drawCombo(); sBail(); lose(msg || 'אאוץ׳! נפלת');
   play('Bail', 0.1);
 }
 
+function startManual() { P.manual = true; P.mT = 0; addTrick('Manual', 100); }
 function stepGround(dt, steer, push, brake) {
+  if (P.manual) {
+    P.mT += dt; combo.base += 120 * dt; drawCombo();
+    if (!manualHeld || P.s < 1.5 || P.mT > 6) { P.manual = false; if (P.mT > 6) pop('איבדת שיווי משקל'); bank(); }
+    push = false;
+  } else if (manualHeld && P.s > 2 && running) startManual();
+  const sliding = brake && P.s > 4.5 && !P.manual;
+  if (sliding && !P.slide) pop('Powerslide!');
+  P.slide = sliding;
   const t = slopeBack(P.x, P.z, P.yaw), c = 1 / Math.sqrt(1 + t * t), sn = t * c;
   P.s -= G * sn * dt; P.s -= P.s * 0.1 * dt;
   if (brake) P.s = Math.max(0, P.s - 7 * dt);
@@ -637,9 +690,11 @@ function addAirTricks() {
 function stepAir(dt, steer) {
   P.air += dt; P.vy -= G * dt;
   if (steer) { P.bodyYaw += steer * 7.5 * dt; P.spin += steer * 7.5 * dt; }
+  if (P.bflip) { P.bflip.t += dt; if (P.bflip.t >= P.bflip.dur) flipDone(); }
+  if (holdGrab && !P.trick) P.grab += dt; else if (P.grab > 0) endGrab();
   if (P.trick) {
     P.trick.t += dt;
-    if (P.trick.t >= P.trick.dur) { const [n, p] = TRICKS[P.trick.kind]; addTrick(n, p); P.flipDone++; P.trick = null; }
+    if (P.trick.t >= P.trick.dur) trickDone();
   }
   let nx = P.x + P.vx * dt, ny = P.y + P.vy * dt, nz = P.z + P.vz * dt;
   if (Math.abs(nx) > HALF - 0.3) { nx = clamp(nx, -HALF + 0.3, HALF - 0.3); P.vx = -P.vx * 0.5; }
@@ -654,12 +709,17 @@ function stepAir(dt, steer) {
   P.pitch += (0 - P.pitch) * Math.min(1, dt * (P.vert ? 3 : 8));
 }
 
+function flipDone() { addTrick(P.bflip.dir < 0 ? 'Backflip' : 'Frontflip', 1200); P.bflip = null; P.flipDone++; }
+function endGrab() { if (P.grab > 0.25) addTrick('Indy Grab', 150 + Math.round(P.grab * 400)); P.grab = 0; }
 const LOG = [];
 function land() {
   rumble(0.35, 0.5, 90);
   LOG.push(`land vert=${!!P.vert} air=${P.air.toFixed(2)} vy=${P.vy.toFixed(1)} yaw=${P.bodyYaw.toFixed(2)}`); if (LOG.length > 40) LOG.shift();
   if (P.trick && P.trick.t / P.trick.dur < 0.82) { bailNow('הקרש לא הסתובב עד הסוף!'); return; }
-  if (P.trick) { const [n, p] = TRICKS[P.trick.kind]; addTrick(n, p); P.trick = null; }
+  if (P.trick) trickDone();
+  if (P.bflip && P.bflip.t / P.bflip.dur < 0.86) { bailNow('לא סיימת את הסלטה!'); return; }
+  if (P.bflip) flipDone();
+  endGrab();
   let travel, speed;
   if (P.vert) {
     travel = Math.atan2(P.vx * 0.3, -P.vert.dir); speed = Math.abs(P.vy) * 0.95 + 0.5;
@@ -675,7 +735,8 @@ function land() {
   P.yaw = travel; P.s = speed; P.mode = 'ground';
   addAirTricks();
   P.vert = null; P.flipDone = 0; P.spin = 0;
-  sLand(); bank();
+  sLand();
+  if (manualHeld && P.s > 1.5) startManual(); else bank();
 }
 
 function stepGrind(dt, ollieKey) {
@@ -691,6 +752,9 @@ function stepGrind(dt, ollieKey) {
   }
 }
 
+const KEYT = { KeyJ: 'kick', KeyZ: 'kick', KeyK: 'heel', KeyX: 'heel', KeyL: 'shuv', KeyC: 'shuv', KeyN: 'fsshuv',
+  KeyU: 'tre', KeyI: 'varialkick', KeyO: 'varialheel', KeyP: 'imp', KeyH: 'laser' };
+let holdGrab = false, manualHeld = false, touchHold = false;
 /* ================= main loop ================= */
 const clock = new THREE.Clock();
 const camPos = new THREE.Vector3(0, 4, -22), look = new THREE.Vector3();
@@ -707,17 +771,15 @@ function tick() {
     if (gpIn.active) { steer += gpIn.steer; push = push || gpIn.push; brake = brake || gpIn.brake; }
     steer = clamp(steer, -1, 1);
   }
-  const fPop = ['FPop', 'FPopKick', 'FPopHeel', 'FPopShuv'].find(c => pressed.has(c));
-  const ollieKey = running && (pressed.has('Space') || !!fPop);
-  let flickTrick = fPop === 'FPopKick' ? 'kick' : fPop === 'FPopHeel' ? 'heel' : fPop === 'FPopShuv' ? 'shuv' : null;
-  if (pressed.has('FKick')) flickTrick = 'kick'; if (pressed.has('FHeel')) flickTrick = 'heel'; if (pressed.has('FShuv')) flickTrick = 'shuv';
-  if (running) {
-    if (pressed.has('KeyJ') || pressed.has('KeyZ')) startTrick('kick');
-    if (pressed.has('KeyK') || pressed.has('KeyX')) startTrick('heel');
-    if (pressed.has('KeyL') || pressed.has('KeyC')) startTrick('shuv');
-  }
+  const ollieKey = running && (pressed.has('Space') || pressed.has('POP'));
+  let flickTrick = null;
+  for (const c of pressed) { if (KEYT[c]) flickTrick = KEYT[c]; if (c.startsWith('T:')) flickTrick = c.slice(2); }
+  const flipReq = pressed.has('KeyQ') ? -1 : pressed.has('KeyE') ? 1 : 0;
+  const shift = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchHold;
+  holdGrab = running && (shift || pad.lt || gManual(mouseG) || gManual(padG));
+  manualHeld = running && (shift || gManual(mouseG) || gManual(padG));
   pressed.clear();
-  const applyFlick = () => { if (flickTrick && running) startTrick(flickTrick); };
+  const applyFlick = () => { if (!running) return; if (flickTrick) startTrick(flickTrick); if (flipReq) startFlip(flipReq); };
 
   // physics with small substeps
   const n = 3, h = dt / n;
@@ -747,14 +809,24 @@ function tick() {
   playerG.rotation.set(pv, P.visYaw, P.roll);
 
   // board tricks
+  P.slideAmt += ((P.slide && P.mode === 'ground' ? 1 : 0) - P.slideAmt) * Math.min(1, dt * 10);
   if (P.trick) {
+    const T = TRICKS[P.trick.kind];
     const k = clamp(P.trick.t / P.trick.dur, 0, 1), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-    if (P.trick.kind === 'kick') boardPivot.rotation.set(0, 0, e * TAU);
-    else if (P.trick.kind === 'heel') boardPivot.rotation.set(0, 0, -e * TAU);
-    else boardPivot.rotation.set(0, e * Math.PI, 0);
+    boardPivot.rotation.set(e * TAU * (T.x || 0), e * TAU * (T.y || 0), e * TAU * (T.z || 0));
     boardPivot.position.y = 0.09 + Math.sin(k * Math.PI) * 0.25;
     riderG.position.y = DECK_TOP + Math.sin(k * Math.PI) * 0.32;
-  } else if (P.mode !== 'bail') { boardPivot.rotation.set(0, 0, 0); boardPivot.position.y = 0.09; riderG.position.y = DECK_TOP; }
+    riderG.rotation.y = 0;
+  } else if (P.mode !== 'bail') {
+    const g = P.mode === 'air' && P.grab > 0 ? Math.min(1, P.grab * 6) : 0;     // grab: tuck + board up
+    const m = P.manual ? 1 : 0;
+    boardPivot.rotation.set(-0.24 * m + 0.35 * g, P.slideAmt * 1.25, 0);
+    boardPivot.position.y = 0.09 + 0.09 * m + 0.16 * g;
+    riderG.position.y = DECK_TOP + 0.08 * m + 0.04 * g;
+    riderG.rotation.set(-0.08 * m, P.slideAmt * 1.1, 0);
+  }
+  if (P.bflip) { const k = clamp(P.bflip.t / P.bflip.dur, 0, 1), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; flipG.rotation.set(0, 0, P.bflip.dir * e * TAU); }
+  else flipG.rotation.set(0, 0, 0);
   if (P.mode === 'bail') {
     const k = 1 - P.bail / 1.5;
     riderG.rotation.x = Math.min(1.35, k * 5); riderG.position.y = DECK_TOP + Math.max(0, Math.sin(k * 6) * 0.2);
@@ -784,7 +856,7 @@ function tick() {
   // audio
   if (ac && rollGain) {
     rollGain.gain.setTargetAtTime(P.mode === 'ground' && running ? Math.min(1, P.s / 9) * 0.08 : 0, ac.currentTime, 0.05);
-    grindGain.gain.setTargetAtTime(P.mode === 'grind' ? 0.05 : 0, ac.currentTime, 0.03);
+    grindGain.gain.setTargetAtTime(P.mode === 'grind' || (P.slide && P.mode === 'ground') ? 0.05 : 0, ac.currentTime, 0.03);
   }
   if (popT > 0) { popT -= dt; if (popT <= 0) { $('pop').style.opacity = 0; $('pop').style.transform = 'translate(-50%,-50%)'; } }
 
