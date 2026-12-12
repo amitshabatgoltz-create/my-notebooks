@@ -834,6 +834,7 @@ function slopeBack(x, z, yaw) { const [dx, dz] = dirOf(yaw), e = 0.08; return (H
 
 function ollie(fromGrind) {
   const [dx, dz] = dirOf(P.yaw), t = fromGrind ? 0 : slopeBack(P.x, P.z, P.yaw), c = 1 / Math.sqrt(1 + t * t);
+  if (P.fakie) P.pitch = -P.pitch;
   P.mode = 'air'; P.vx = dx * P.s * c; P.vz = dz * P.s * c; P.vy = Math.max(0, P.s * t * c) + 6.0;
   P.bodyYaw = P.yaw + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.vert = null; P.trick = null; P.flipDone = 0; P.bflip = null; P.grab = 0; P.manual = false;
   P.y += 0.02; sPop(); playOnce('Ollie');
@@ -921,7 +922,7 @@ function stepGround(dt, steer, push, brake) {
   P.pushCd -= dt;
   if (push && P.pushCd <= 0 && Math.abs(t) < 0.3 && P.s < 11) { P.s = Math.min(11.5, P.s + 2.4 + (P.s < 2 ? 1.2 : 0)); P.pushCd = 0.55; if (actions.Push) { if (current === 'Push') actions.Push.reset(); else play('Push', 0.1); } }
   P.yaw += steer * 2.4 * dt * (P.s > 0.3 ? 1 : 0.6);
-  if (P.s < 0) { if (Math.abs(t) > 0.04) { P.yaw += Math.PI; P.s = -P.s; P.fakie = !P.fakie; } else P.s = 0; }
+  if (P.s < 0) { if (Math.abs(t) > 0.04) { P.yaw += Math.PI; P.s = -P.s; P.fakie = !P.fakie; P.pitch = -P.pitch; } else P.s = 0; }
   const [dx, dz] = dirOf(P.yaw), hs = P.s * c;
   let nx = P.x + dx * hs * dt, nz = P.z + dz * hs * dt;
   const xl = xLimit(nz) - 0.3; if (Math.abs(nx) > xl) { nx = clamp(nx, -xl, xl); P.yaw = Math.atan2(-dx, dz); P.s *= 0.6; }
@@ -934,21 +935,24 @@ function stepGround(dt, steer, push, brake) {
       const ox = (nx - BOWL.x) / r, oz = (nz - BOWL.z) / r, vr = dx * ox + dz * oz;
       if (vr > 0.35 && P.s > 2) {
         const tx = -oz, tz = ox, vt = (dx * tx + dz * tz) * P.s;
+        if (P.fakie) P.pitch = -P.pitch;
         P.mode = 'air'; P.vert = { bowl: true, nx: ox, nz: oz }; P.vx = tx * vt * 0.55; P.vz = tz * vt * 0.55; P.vy = P.s * vr * 0.95 + 1.6;
         P.x = BOWL.x + ox * (BOWL.R - 0.3); P.z = BOWL.z + oz * (BOWL.R - 0.3); P.y = H(P.x, P.z) + 0.05;
-        P.bodyYaw = P.yaw + (P.fakie ? Math.PI : 0) + Math.PI; P.spin = 0; P.air = 0; P.trick = null;
+        P.bodyYaw = Math.atan2(ox, oz) + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.trick = null;
         return;
       }
     }
   }
   const vyG = P.s * sn, q = qpAt(nx, nz);
   if (q && (nz - q.z0) * q.dir > q.r - 0.2 && dz * q.dir > 0.25 && P.s > 1.2) {
+    if (P.fakie) P.pitch = -P.pitch;
     P.mode = 'air'; P.vert = q; P.vx = dx * P.s * 0.3; P.vz = 0; P.vy = P.s * 0.95 + 2.2; LOG.push('vert ' + P.vy.toFixed(1));
     P.x = nx; P.z = q.z0 + q.dir * (q.r - 0.2); P.y = H(P.x, P.z) + 0.05;
-    P.bodyYaw = P.yaw + (P.fakie ? Math.PI : 0) + Math.PI; P.spin = 0; P.air = 0; P.trick = null;
+    P.bodyYaw = (q.dir > 0 ? 0 : Math.PI) + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.trick = null;
     return;
   }
   if (nh < P.y + vyG * dt - 0.12) {
+    if (P.fakie) P.pitch = -P.pitch;
     P.mode = 'air'; P.vx = dx * hs; P.vz = dz * hs; P.vy = Math.max(0, vyG); P.x = nx; P.z = nz;
     P.bodyYaw = P.yaw + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.vert = null; P.trick = null;
     return;
@@ -957,7 +961,8 @@ function stepGround(dt, steer, push, brake) {
   P.pitch += (-Math.atan(slopeBack(P.x, P.z, P.yaw)) - P.pitch) * Math.min(1, dt * 12);
   { // gravity across the slope turns you downhill (carving on banks and in the bowl)
     const rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), e = 0.15, sl = (H(P.x + rx * e, P.z + rz * e) - H(P.x - rx * e, P.z - rz * e)) / (2 * e);
-    if (Math.abs(sl) > 0.05 && !P.manual) P.yaw -= clamp(G * sl * 0.7 / Math.max(2.5, P.s), -1.6, 1.6) * dt;
+    const tb = slopeBack(P.x, P.z, P.yaw), steep = Math.sqrt(1 + sl * sl + tb * tb);
+    if (Math.abs(sl) > 0.05 && !P.manual && P.s > 2) P.yaw -= clamp(G * sl / steep * 0.12 / Math.max(4, P.s), -0.3, 0.3) * dt;
   }
 }
 
@@ -1039,7 +1044,7 @@ function stepAir(dt, steer) {
     if (nh - ny > 0.45 && !P.vert) { P.vx = -P.vx * 0.4; P.vz = -P.vz * 0.4; P.x -= P.vx * dt * 2; P.z -= P.vz * dt * 2; P.y = Math.max(ny, H(P.x, P.z)); if (P.y <= H(P.x, P.z)) land(); return; }
     P.y = nh; land();
   }
-  P.pitch += (0 - P.pitch) * Math.min(1, dt * (P.vert ? 3 : 8));
+  if (!P.vert) P.pitch += (0 - P.pitch) * Math.min(1, dt * 8);
 }
 
 const GRINDS_T = {
@@ -1076,6 +1081,7 @@ function land() {
   const diff = Math.abs(wrap(P.bodyYaw - travel));
   if (diff > 0.9 && diff < Math.PI - 0.9) { bailNow('נחיתה עקומה!'); return; }
   P.fakie = diff >= Math.PI - 0.9;
+  if (P.fakie) P.pitch = -P.pitch;
   P.yaw = travel; P.s = speed; P.mode = 'ground';
   addAirTricks();
   P.vert = null; P.flipDone = 0; P.spin = 0;
@@ -1165,7 +1171,7 @@ function tick() {
 
   // visuals: player transform
   const body = P.mode === 'ground' || P.mode === 'walk' || P.mode === 'grind' || P.mode === 'wall' ? P.yaw + (P.fakie ? Math.PI : 0) : P.bodyYaw;
-  P.visYaw += wrap(body - P.visYaw) * Math.min(1, dt * (P.mode === 'air' ? 30 : 12));
+  P.visYaw += wrap(body - P.visYaw) * Math.min(1, dt * (P.mode === 'air' ? (P.vert ? 5 : 30) : 12));
   playerG.position.set(P.x, P.y, P.z);
   const pv = P.fakie && P.mode === 'ground' ? -P.pitch : P.pitch;
   P.roll += ((P.mode === 'ground' ? steer * 0.18 * Math.min(1, P.s / 5) : 0) - P.roll) * Math.min(1, dt * 6);
