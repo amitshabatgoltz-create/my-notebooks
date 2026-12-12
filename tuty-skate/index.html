@@ -78,6 +78,9 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
     <p style="font-size:15px;background:#fff3c4;border-radius:12px;padding:8px 10px"><b>טריקים עם החלקה (עכבר או אצבע):</b> מושכים <b>למטה</b> ואז זורקים <b>למעלה</b> = אולי.
     למטה ואז למעלה‑<b>ימינה</b> = קיקפליפ · למעלה‑<b>שמאלה</b> = היל‑פליפ · למטה ואז <b>הצידה</b> = שוב‑איט.
     באוויר: החלקה מהירה לכל כיוון = עוד טריק.</p>
+    <p style="font-size:15px;background:#e3f6ff;border-radius:12px;padding:8px 10px"><b>🎮 עם שלט (Xbox / PlayStation):</b> סטיק שמאל = נסיעה ופנייה · RT = דחיפה · LT = בלימה ·
+    <b>סטיק ימין</b>: למטה ואז למעלה = אולי, למעלה‑ימינה = קיקפליפ, למעלה‑שמאלה = היל‑פליפ, הצידה = שוב‑איט ·
+    כפתורים: A/✕ אולי · X/▢ קיקפליפ · B/◯ היל‑פליפ · Y/△ שוב‑איט · Start = להתחיל. השלט גם רוטט בנחיתה ובנפילה!</p>
     <p style="font-size:14px">גריינד: נוחתים על מעקה או על קצה של לדג'. רמפה גדולה בצדדים: נוסעים אליה מהר וטסים למעלה.</p>
     <div class="bar"><i id="loadbar"></i></div>
     <div id="loadtxt">מכין את הקרש…</div>
@@ -457,6 +460,45 @@ function drawTrail() {
   }
 }
 
+/* ===== game controller (Gamepad API, standard mapping) ===== */
+const pad = { prev: [], gathered: false, airArmed: true, connected: false };
+addEventListener('gamepadconnected', () => { pad.connected = true; document.documentElement.classList.add('haspad'); if (running) pop('🎮 שלט מחובר!'); });
+function rumble(strong, weak, ms) {
+  const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(g => g);
+  try { gp && gp.vibrationActuator && gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); } catch (e) {}
+}
+function pollPad() {
+  const out = { steer: 0, push: false, brake: false, active: false };
+  const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(g => g && g.connected);
+  if (!gp) return out;
+  const btn = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
+  const hit = i => btn(i) && !pad.prev[i];
+  const dz = v => Math.abs(v) < 0.18 ? 0 : v;
+  const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
+  out.active = true;
+  out.steer = -lx + (btn(14) ? 1 : 0) - (btn(15) ? 1 : 0);
+  out.push = btn(7) || btn(12) || ly < -0.6;
+  out.brake = btn(6) || btn(13) || ly > 0.7;
+  if (hit(9)) { const go = $('go'), ag = $('again'); if (!$('start').hidden && !go.disabled) go.click(); else if (!$('end').hidden) ag.click(); }
+  if (hit(0)) pressed.add('Space');      // A / ✕  = ollie
+  if (hit(2)) pressed.add('KeyJ');       // X / ▢  = kickflip
+  if (hit(1)) pressed.add('KeyK');       // B / ◯  = heelflip
+  if (hit(3)) pressed.add('KeyL');       // Y / △  = shove-it
+  // right stick flick: pull down, then flick up / up-right / up-left / sideways
+  const mag = Math.hypot(rx, ry);
+  if (ry > 0.6) pad.gathered = true;
+  if (pad.gathered) {
+    if (ry < -0.55) { pressed.add(rx > 0.45 ? 'FPopKick' : rx < -0.45 ? 'FPopHeel' : 'FPop'); pad.gathered = false; pad.airArmed = false; }
+    else if (Math.abs(rx) > 0.8 && ry < 0.35) { pressed.add('FPopShuv'); pad.gathered = false; pad.airArmed = false; }
+    else if (mag < 0.25) pad.gathered = false;
+  } else if (P.mode === 'air' && pad.airArmed && mag > 0.8) {
+    pressed.add(Math.abs(rx) > Math.abs(ry) * 1.3 ? 'FShuv' : rx >= 0 ? 'FKick' : 'FHeel'); pad.airArmed = false;
+  }
+  if (mag < 0.3) pad.airArmed = true;
+  pad.prev = gp.buttons.map(b => b.pressed || b.value > 0.5);
+  return out;
+}
+
 /* ================= game state ================= */
 const P = {
   x: 0, y: 0, z: -14, yaw: 0, s: 0, fakie: false, mode: 'ground',
@@ -531,6 +573,7 @@ function startTrick(kind) {
 const TRICKS = { kick: ['Kickflip', 300], heel: ['Heelflip', 300], shuv: ['Shove-it', 250] };
 function bailNow(msg) {
   LOG.push('bail ' + (msg || ''));
+  rumble(1, 1, 400);
   P.mode = 'bail'; P.bail = 1.5; P.trick = null; P.grind = null; sBail(); lose(msg || 'אאוץ׳! נפלת');
   play('Bail', 0.1);
 }
@@ -613,6 +656,7 @@ function stepAir(dt, steer) {
 
 const LOG = [];
 function land() {
+  rumble(0.35, 0.5, 90);
   LOG.push(`land vert=${!!P.vert} air=${P.air.toFixed(2)} vy=${P.vy.toFixed(1)} yaw=${P.bodyYaw.toFixed(2)}`); if (LOG.length > 40) LOG.shift();
   if (P.trick && P.trick.t / P.trick.dur < 0.82) { bailNow('הקרש לא הסתובב עד הסוף!'); return; }
   if (P.trick) { const [n, p] = TRICKS[P.trick.kind]; addTrick(n, p); P.trick = null; }
@@ -653,12 +697,14 @@ const camPos = new THREE.Vector3(0, 4, -22), look = new THREE.Vector3();
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.033), now = performance.now() / 1000;
   let steer = 0, push = false, brake = false;
+  const gpIn = pollPad();
   if (running) {
     if (keys.has('ArrowLeft') || keys.has('KeyA')) steer += 1;
     if (keys.has('ArrowRight') || keys.has('KeyD')) steer -= 1;
     push = keys.has('ArrowUp') || keys.has('KeyW') || stick.y < -0.5;
     brake = keys.has('ArrowDown') || keys.has('KeyS') || stick.y > 0.6;
     if (stick.id !== null) steer -= stick.x;
+    if (gpIn.active) { steer += gpIn.steer; push = push || gpIn.push; brake = brake || gpIn.brake; }
     steer = clamp(steer, -1, 1);
   }
   const fPop = ['FPop', 'FPopKick', 'FPopHeel', 'FPopShuv'].find(c => pressed.has(c));
