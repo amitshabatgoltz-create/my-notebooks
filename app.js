@@ -4131,7 +4131,9 @@ function moHols() {
   const elem = school && school.g && school.g <= 6;
   return SCHOOL_HOLS.map(h => h.summer && elem ? { ...h, s: '2027-07-01' } : h);
 }
+const HAN_OFF = ['2026-12-12'];   // 12.12.2026, אבא: להוריד את החנוכייה כבר בשבת (בלי יום "הפרס הגדול")
 function hanukkahNow() {
+  if (HAN_OFF.some(k => todayKey() >= k && todayKey().slice(0, 4) === k.slice(0, 4))) return null;
   for (const eve of HANUKKAH_EVE) { const d = -daysUntil(eve); if (d >= 0 && d <= 8) return { night: Math.min(8, d + 1), last: d === 8, y: +eve.slice(0, 4) }; }
   return null;
 }
