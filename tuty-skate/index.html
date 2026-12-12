@@ -539,7 +539,7 @@ function play(name, fade = 0.18) {
   if (current && actions[current]) actions[current].crossFadeTo(next, fade, false);
   current = name;
 }
-const MODEL_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'tuty_skate.glb' : '/_blob/fedb3dd328196d3aa7e9173bda0e0932';
+const MODEL_URL = /^(localhost|127\.0\.0\.1)$|github\.io$|web\.app$|firebaseapp\.com$/.test(location.hostname) ? 'tuty_skate.glb' : '/_blob/fedb3dd328196d3aa7e9173bda0e0932';
 new GLTFLoader().load(MODEL_URL, gltf => {
   model = gltf.scene; model.rotation.y = -Math.PI / 2;   // stand sideways on the board, left foot forward
   model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
