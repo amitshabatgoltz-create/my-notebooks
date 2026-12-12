@@ -5,7 +5,7 @@ import {
   setPersistence, browserLocalPersistence, browserSessionPersistence
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import {
-  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, addDoc, getDoc, getDocs, getDocFromServer, getDocsFromServer, increment, runTransaction, deleteField, arrayUnion
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, addDoc, getDoc, getDocs, getDocFromServer, getDocsFromServer, increment, runTransaction, deleteField, arrayUnion, where
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-functions.js";
 import { firebaseConfig, recaptchaSiteKey } from "./firebase-config.js?v=1794223306";
@@ -221,6 +221,7 @@ onAuthStateChanged(auth, user => {
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
     $('password').value = '';
     const seenReady = seenPull(); seenReady.finally(() => setTimeout(welcomeMaybe, 1200));
+    setTimeout(contactReplies, 8000);   // צור קשר: ענו לך?
     showTab('home'); if (shareAsk) { const id = shareAsk; setTimeout(() => { if (shareAsk === id) toastAction('לחזור למחברת המשותפת שהייתה פתוחה?', 'פתיחה', () => openShare(id)); }, 1200); } subscribe(); subscribeEvents(); subscribeShared(); subscribeActivity(); subscribeTimetable(); subscribeActs(); subscribeGrades(); subscribeAiMem(); walletWatch(); shareReqWatch(); schoolLoad(); schoolEnter(); setTimeout(resumeFocus, 300); refJoin().finally(() => { setTimeout(() => { statsPing().finally(srcSave); statsEnter(); }, 4000); Promise.all([refLoad(), seenReady, streakLoad()]).then(() => { if (!refPushMaybe() && !refGuideMaybe()) invitePopMaybe(); }); }); refreshUnlimited().then(() => { paintAdmin(); try { refApply(); } catch {} }).catch(() => {});
   } else {
     try { if (sessionStorage.getItem('pendingShare')) setTimeout(() => toastAction('שיתפו איתך מחברת 📒 צריך להתחבר כדי לפתוח אותה. אחרי ההתחברות היא תיפתח לבד', 'הבנתי', () => {}, 9000), 400); } catch {}
@@ -9263,6 +9264,123 @@ function aiMemDialog() {
   });
 }
 $('aiMemBtn').addEventListener('click', () => { $('userMenu').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); aiMemDialog(); });
+/* ===== צור קשר (12.12.2026, אבא): הערה/באג, רעיון, שיתוף פעולה =====
+   התלמיד שולח רק הודעה – השם מצורף לבד, טלפון/אימייל לא חובה. נשלח דרך השרת (contactSend: הגבלה נגד ספאם + התראה למנהלים),
+   נשמר ב-contact/{id}. התשובה של המנהל מופיעה כאן באתר (contactReplies בכניסה, ו"הפניות שלי" בחלון). מנהלים: לשונית "פניות" בניהול האתר (admMsg) */
+const CONTACT_T = [['bug', 'הערה / באג', 'i-help', 'משהו לא עובד או מפריע'], ['idea', 'רעיון', 'i-bulb', 'מה כדאי להוסיף לאתר'], ['collab', 'שיתוף פעולה', 'i-users', 'בית ספר, מורה או עסק']];
+const CONTACT_PH = { bug: 'מה קרה? איפה באתר? מה ניסית לעשות?', idea: 'מה היית רוצה שיהיה באתר?', collab: 'ספרו לנו מי אתם ומה חשבתם לעשות ביחד' };
+const contactName = t => (CONTACT_T.find(x => x[0] === t) || CONTACT_T[0])[1];
+async function contactMine() {
+  if (!me) return [];
+  const sn = await getDocs(query(collection(db, 'contact'), where('uid', '==', me.uid), limit(30)));
+  return sn.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+function contactDialog() {
+  let type = 'bug';
+  dialog(d => {
+    d.classList.add('cf-dlg');
+    d.innerHTML = `<h3>צור קשר</h3><p class="cf-sub">יש לך הערה, מצאת באג או רעיון לאתר? נשמח לשמוע. התשובה שלנו תגיע לכאן, לאתר.</p>
+      <div class="cf-types" role="radiogroup" aria-label="סוג הפנייה">${CONTACT_T.map(([k, t, ic, s], i) => `<button type="button" class="ask-role${i ? '' : ' on'}" role="radio" aria-checked="${!i}" data-k="${k}"><svg aria-hidden="true"><use href="#${ic}"/></svg><b>${t}</b><small>${s}</small></button>`).join('')}</div>
+      <label class="cf-l" for="cfMsg">ההודעה</label>
+      <textarea id="cfMsg" class="cf-msg" rows="5" maxlength="1500" dir="auto" placeholder="${esc(CONTACT_PH.bug)}"></textarea>
+      <label class="cf-l" for="cfRc">איך לחזור אליך? <small>(לא חובה)</small></label>
+      <input id="cfRc" maxlength="120" dir="auto" autocomplete="off" placeholder="אפשר להשאיר ריק – נענה לך כאן באתר">
+      <p class="cf-err hidden" id="cfErr" role="alert"></p>
+      <div class="cf-btns"><button type="button" class="btn btn-ghost" id="cfClose">סגירה</button><button type="button" class="btn btn-primary" id="cfSend"><svg aria-hidden="true"><use href="#i-send"/></svg>שליחה</button></div>
+      <div class="cf-mine" id="cfMine"></div>`;
+    const msg = d.querySelector('#cfMsg'), err = d.querySelector('#cfErr'), send = d.querySelector('#cfSend');
+    d.querySelectorAll('.cf-types .ask-role').forEach(b => b.onclick = () => {
+      type = b.dataset.k; msg.placeholder = CONTACT_PH[type];
+      d.querySelectorAll('.cf-types .ask-role').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+      const rc = d.querySelector('#cfRc'); rc.placeholder = type === 'collab' ? 'אימייל או טלפון, כדי שנוכל לחזור אליכם' : 'אפשר להשאיר ריק – נענה לך כאן באתר';
+    });
+    d.querySelector('#cfClose').onclick = closeDialog;
+    const bad = t => { err.textContent = t; err.classList.remove('hidden'); };
+    send.onclick = async () => {
+      const m = msg.value.trim(); err.classList.add('hidden');
+      if (m.length < 3) { bad('צריך לכתוב הודעה קצרה לפני ששולחים.'); msg.focus(); return; }
+      send.disabled = true; send.lastChild.textContent = 'שולח...';
+      try {
+        await ensureAppCheck();
+        await httpsCallable(getFunctions(fb, 'europe-west1'), 'contactSend', { timeout: 30000 })({ type, msg: m, rc: d.querySelector('#cfRc').value.trim() });
+        track('contact_send', { type });
+        d.querySelectorAll('.cf-types, .cf-l, #cfMsg, #cfRc, .cf-btns, .cf-sub').forEach(x => x.remove()); err.remove();
+        const ok = document.createElement('div'); ok.className = 'cf-ok';
+        ok.innerHTML = '<span class="cf-ok-ic" aria-hidden="true"><svg><use href="#i-check"/></svg></span><b>קיבלנו, תודה!</b><p>קוראים כל פנייה. כשנענה – התשובה תופיע כאן באתר.</p><button type="button" class="btn btn-primary">סגירה</button>';
+        ok.querySelector('button').onclick = closeDialog;
+        d.querySelector('h3').after(ok); paintMine();
+      } catch (e) {
+        const c = String(e && e.code || ''), t = String(e && e.message || '');
+        if (/resource-exhausted/.test(c)) bad(t === 'gap' ? 'רגע, שלחת עכשיו. אפשר לשלוח שוב בעוד חצי דקה.' : 'שלחת הרבה פניות בזמן קצר. אפשר לשלוח שוב בעוד שעה.');
+        else bad('לא הצלחתי לשלוח. בודקים את החיבור לאינטרנט ומנסים שוב.');
+        send.disabled = false; send.lastChild.textContent = 'שליחה';
+      }
+    };
+    const paintMine = async () => {
+      let list = []; try { list = await contactMine(); } catch (e) { console.warn('contact mine', e && e.message); }
+      const box = d.querySelector('#cfMine'); if (!box || !list.length) return;
+      box.innerHTML = `<h4>הפניות שלי</h4>${list.slice(0, 10).map(x => `<div class="cf-item${x.ans && !x.seen ? ' new' : ''}"><div class="cf-ih"><span class="cf-tag">${esc(contactName(x.type))}</span><small>${esc(timeAgo(x.at))}</small><small class="cf-st">${x.ans ? 'ענינו' : x.st === 'done' ? 'טופל' : 'נשלח'}</small></div><p dir="auto">${esc(x.msg)}</p>${x.ans ? `<div class="cf-ans"><b>התשובה שלנו:</b><p dir="auto">${esc(x.ans)}</p></div>` : ''}</div>`).join('')}`;
+      list.filter(x => x.ans && !x.seen).forEach(x => updateDoc(doc(db, 'contact', x.id), { seen: true }).catch(() => {}));
+    };
+    paintMine();
+    setTimeout(() => msg.focus(), 50);
+  });
+}
+$('contactBtn')?.addEventListener('click', () => { $('userMenu').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); contactDialog(); });
+// בדיקה מקומית: __cfTest() – החלון; __cfTest('adm') – הלשונית בניהול עם פניות לדוגמה
+if (location.hostname === 'localhost') window.__cfTest = mode => { if (mode === 'adm') { $('app').classList.remove('hidden'); $('login').classList.add('hidden'); document.querySelectorAll('.view').forEach(v => v.classList.add('hidden')); $('adminView').classList.remove('hidden'); $('admBody').innerHTML = '<div id="admMsg"></div>'; admMsgList = [{ id: 'a', uid: 'x', name: 'נועה', email: 'n@example.com', type: 'bug', msg: 'כשאני לוחצת על צילום לוח בטלפון זה נתקע.\nבכיתה ח׳', at: Date.now() - 36e5, st: 'new' }, { id: 'b', uid: 'y', name: 'יואב', type: 'idea', msg: 'אפשר להוסיף מצב לילה למחברות?', rc: '050-0000000', at: Date.now() - 864e5, st: 'new' }, { id: 'c', uid: 'z', name: 'מורה', type: 'collab', msg: 'אני מורה ורוצה להשתמש עם הכיתה', at: Date.now() - 3 * 864e5, st: 'done', ans: 'בשמחה! נחזור אלייך במייל', ansAt: Date.now() - 2 * 864e5, seen: true }]; admMsgF = 'all'; admMsgPaint(); return; } me = me || { uid: 'localtest', displayName: 'בדיקה' }; contactDialog(); };
+// בכניסה: אם ענינו לך ועוד לא ראית – הודעה עם "לקרוא"
+async function contactReplies() {
+  if (!me) return;
+  try { const n = (await contactMine()).filter(x => x.ans && !x.seen).length; if (n && !$('dialogRoot')?.firstChild) toastAction(n === 1 ? 'צוות האתר ענה לפנייה שלך' : `צוות האתר ענה ל-${n} פניות שלך`, 'לקרוא', contactDialog, 12000); }
+  catch (e) { console.warn('contact replies', e && e.message); }
+}
+/* ---- ניהול האתר: לשונית "פניות" ---- */
+let admMsgList = [], admMsgF = 'new';
+async function admMsg() {
+  const box = $('admMsg'); if (!box) return;
+  try { await setDoc(doc(db, 'contactAdmins', me.uid), { at: Date.now() }); } catch (e) { console.warn('contactAdmins', e && e.message); }   // שהשרת ישלח לי התראה על פנייה חדשה
+  try { admMsgList = (await getDocs(query(collection(db, 'contact'), orderBy('at', 'desc'), limit(300)))).docs.map(d => ({ id: d.id, ...d.data() })); }
+  catch (e) { box.innerHTML = `<div class="card"><h3>פניות</h3><p class="muted-s">לא נטען (${esc((e && e.message) || 'שגיאה')}). אם זה חדש – צריך להעלות את הכללים: firebase deploy --only firestore:rules</p></div>`; return; }
+  admMsgPaint();
+}
+function admMsgPaint() {
+  const box = $('admMsg'); if (!box) return;
+  const nNew = admMsgList.filter(x => x.st !== 'done').length;
+  const tb = document.querySelector('#admBody .adm-tabs [data-t="msg"]'); if (tb) tb.innerHTML = `פניות${nNew ? ` <span class="adm-badge">${nNew}</span>` : ''}`;
+  const show = admMsgList.filter(x => admMsgF === 'all' || (admMsgF === 'new' ? x.st !== 'done' : x.st === 'done'));
+  const ago = ms => esc(timeAgo(ms));
+  box.innerHTML = `<div class="card"><h3>פניות מ"צור קשר"</h3><p class="muted-s">הערות, באגים, רעיונות ושיתופי פעולה מהמשתמשים. התשובה שלך מופיעה אצל התלמיד באתר. התראות: Push למי שפתח את העמוד הזה, ווואטסאפ למנהל שחיבר וואטסאפ (חיבור מחדש פעם אחת אחרי העדכון).</p>
+    <div class="adm-seg adm-mf" role="group" aria-label="סינון">${[['new', `חדשות (${nNew})`], ['done', 'טופלו'], ['all', `הכל (${admMsgList.length})`]].map(([k, t]) => `<button type="button" data-mf="${k}" class="${admMsgF === k ? 'on' : ''}" aria-pressed="${admMsgF === k}">${t}</button>`).join('')}</div></div>
+    ${show.length ? show.map(x => `<div class="card adm-msg${x.st === 'done' ? ' done' : ''}" data-id="${esc(x.id)}">
+      <div class="am-h"><span class="cf-tag t-${esc(x.type)}">${esc(contactName(x.type))}</span>${admList.some(u => u.id === x.uid) ? `<button type="button" class="link adm-user" data-uid="${esc(x.uid)}">${esc(x.name || 'בלי שם')}</button>` : `<b>${esc(x.name || 'בלי שם')}</b>`}${x.email ? `<small dir="ltr" class="adm-mail">${esc(x.email)}</small>` : ''}<small class="muted-s am-t">${ago(x.at)}</small></div>
+      <p class="am-m" dir="auto">${esc(x.msg)}</p>
+      ${x.rc ? `<p class="am-rc">לחזור אליו: <b dir="auto">${esc(x.rc)}</b></p>` : ''}
+      ${x.ans ? `<div class="cf-ans"><b>ענית${x.ansAt ? ' ' + ago(x.ansAt) : ''}${x.ansBy ? ` (${esc(x.ansBy)})` : ''}:</b><p dir="auto">${esc(x.ans)}</p><small class="muted-s">${x.seen ? 'ראה את התשובה' : 'עוד לא ראה'}</small></div>` : ''}
+      <textarea class="am-reply" rows="2" maxlength="2000" dir="auto" placeholder="${x.ans ? 'תשובה חדשה (מחליפה את הקודמת)' : 'תשובה – תופיע אצלו באתר'}"></textarea>
+      <div class="am-btns"><button type="button" class="btn btn-primary" data-a="ans">שליחת תשובה</button><button type="button" class="btn btn-ghost" data-a="st">${x.st === 'done' ? 'להחזיר לחדשות' : 'סימון כטופל'}</button><button type="button" class="btn btn-ghost am-del" data-a="del">מחיקה</button></div>
+    </div>`).join('') : `<div class="card"><p class="noev">${admMsgF === 'new' ? 'אין פניות חדשות.' : 'אין כאן פניות.'}</p></div>`}`;
+}
+document.addEventListener('click', async e => {
+  const f = e.target.closest && e.target.closest('.adm-mf [data-mf]');
+  if (f) { admMsgF = f.dataset.mf; admMsgPaint(); return; }
+  const b = e.target.closest && e.target.closest('.adm-msg [data-a]'); if (!b) return;
+  const card = b.closest('.adm-msg'), x = admMsgList.find(m => m.id === card.dataset.id); if (!x) return;
+  const ref = doc(db, 'contact', x.id), a = b.dataset.a;
+  try {
+    if (a === 'ans') {
+      const t = card.querySelector('.am-reply').value.trim(); if (!t) { card.querySelector('.am-reply').focus(); return; }
+      const up = { ans: t, ansAt: Date.now(), ansBy: String((me && me.displayName) || '').slice(0, 40), st: 'done', seen: false };
+      b.disabled = true; await updateDoc(ref, up); Object.assign(x, up); toast('התשובה נשלחה ✓');
+    } else if (a === 'st') {
+      const st = x.st === 'done' ? 'new' : 'done'; await updateDoc(ref, { st }); x.st = st;
+    } else if (a === 'del') {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'בטוח? למחוק'; setTimeout(() => { if (b.isConnected) { b.dataset.sure = ''; b.textContent = 'מחיקה'; } }, 4000); return; }
+      await deleteDoc(ref); admMsgList = admMsgList.filter(m => m !== x); toast('נמחק');
+    }
+    admMsgPaint();
+  } catch (err) { b.disabled = false; toast('לא הצלחתי לשמור'); console.warn('admMsg', err && err.message); }
+});
 /* ===== משוב (רק לבעל האתר): ציונים, שיעורי בית והתנהגות – השרת מתחבר ומביא לבד כל יום ב-16:00 ===== */
 let mashovCall = null;
 const mshCall = data => { if (!mashovCall) mashovCall = httpsCallable(getFunctions(fb, 'me-west1'), 'mashov', { timeout: 130000 }); return appCheckReady.then(() => mashovCall(data)).then(r => r.data); };
@@ -10789,7 +10907,7 @@ function admSources(list) {
 /* ---- ניהול האתר: לשוניות – תמונת מצב (דשבורד), ניתוח, היום, משתמשים, עוד (27.11.2026) ---- */
 // הנתונים לפי יום (days) נשמרים 21 יום ונספרים מ-12.11.2026, אז כל ההשוואות הן בתוך החלון הזה
 const ADM_DATA0 = '2026-11-12';
-const ADM_TABS = [['dash', 'תמונת מצב'], ['an', 'ניתוח'], ['today', 'היום'], ['ai', 'AI ועלות'], ['users', 'משתמשים'], ['more', 'חנות וחברים'], ['sch', 'בתי ספר'], ['feat', 'פיצ\'רים']];
+const ADM_TABS = [['dash', 'תמונת מצב'], ['msg', 'פניות'], ['an', 'ניתוח'], ['today', 'היום'], ['ai', 'AI ועלות'], ['users', 'משתמשים'], ['more', 'חנות וחברים'], ['sch', 'בתי ספר'], ['feat', 'פיצ\'רים']];
 let admTab = (() => { try { return localStorage.getItem('admTab') || 'dash'; } catch { return 'dash'; } })();
 const admKeys = (n, back = 0) => Array.from({ length: n }, (_, i) => key(new Date(Date.now() - (back + n - 1 - i) * 864e5)));
 const admOn = (u, k) => u.lastDay === k || !!(u.days && u.days[k]);
@@ -11104,6 +11222,7 @@ async function renderAdmin() {
     <div class="adm-pane hidden" data-p="more">${admSources(list)}${admShop(shopSt)}${admMarketers(list, brought, promoIds)}</div>
     <div class="adm-pane hidden" data-p="ai" id="admCost"><div class="card"><p class="muted-s">טוען...</p></div></div>
     <div class="adm-pane hidden" data-p="sch">${admSchools(list)}</div>
+    <div class="adm-pane hidden" data-p="msg" id="admMsg"><div class="card"><p class="muted-s">טוען...</p></div></div>
     <div class="adm-pane hidden" data-p="feat" id="admFeat"><div class="card"><p class="muted-s">סופר...</p></div></div>
     <div class="adm-pane hidden" data-p="users"><div class="adm-ubar"><input type="search" id="admUq" placeholder="חיפוש לפי שם, אימייל או בית ספר" dir="auto"><div class="adm-seg adm-uf" role="group" aria-label="סינון">${[['all', 'הכל'], ['act', 'פעילים השבוע'], ['nw', 'חדשים השבוע'], ['risk', 'בסיכון']].map(([k, t]) => `<button type="button" data-uf="${k}" class="${k === admUf ? 'on' : ''}" aria-pressed="${k === admUf}">${t}</button>`).join('')}</div><span class="muted-s">מוצגים <b id="admUn">${list.length}</b></span></div>
     <div class="card"><h3>המשתמשים (${list.length})</h3><div class="adm-scroll"><table class="gr-table adm-table"><thead><tr><th>שם</th><th>אימייל</th><th>נרשם</th><th>נכנס לאחרונה</th><th>שעות כניסה היום</th><th>מחברות</th><th>זמן היום</th><th>זמן כולל</th><th>AI</th><th>לומיקס</th><th>הביא חברים</th><th>הגיע דרך</th><th>בית ספר</th><th>כיתה</th><th>מכשיר</th><th>קישור הזמנה</th></tr></thead><tbody>
@@ -11115,7 +11234,7 @@ async function renderAdmin() {
   const riskIds = new Set(C.risk.map(u => u.id)), newIds = new Set(C.new0.map(u => u.id)), actIds = new Set(C.wau.map(u => u.id));
   if (recR) admRecAfter(recR);
   box.querySelectorAll('.adm-table tbody tr').forEach((tr, i) => { const u = sorted[i]; if (!u) return; tr.dataset.act = actIds.has(u.id) ? '1' : ''; tr.dataset.nw = newIds.has(u.id) ? '1' : ''; tr.dataset.risk = riskIds.has(u.id) ? '1' : ''; });
-  admTabShow(admTab); admUsersFilter(); admFeat(list, brought); admCost();
+  admTabShow(admTab); admUsersFilter(); admFeat(list, brought); admCost(); admMsg();
   box.querySelectorAll('.gs-wait').forEach(x => x.classList.remove('gs-wait'));
 }
 

@@ -958,8 +958,9 @@ async function waSend(to, body) {
       method: 'POST', headers: { Authorization: `Bearer ${WA_TOKEN.value().trim()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: String(body).slice(0, 4000), preview_url: false } }),
     });
-    if (!r.ok) console.warn('wa send', r.status, (await r.text()).slice(0, 300));
-  } catch (e) { console.warn('wa send', String(e && e.message).slice(0, 200)); }
+    if (!r.ok) { console.warn('wa send', r.status, (await r.text()).slice(0, 300)); return false; }
+    return true;
+  } catch (e) { console.warn('wa send', String(e && e.message).slice(0, 200)); return false; }
 }
 
 async function waMedia(id) {
@@ -1001,7 +1002,7 @@ exports.waLink = onCall({ region: WA_REGION }, async req => {
   if (a === 'off') {
     const ref = db.doc(`users/${uid}/meta/whatsapp`); const sn = await ref.get();
     if (sn.exists && sn.data().key) await db.doc(`waLinks/${sn.data().key}`).delete().catch(() => {});
-    await ref.delete().catch(() => {});
+    await ref.delete().catch(() => {}); await db.doc(`waAdmin/${uid}`).delete().catch(() => {});
     return { ok: true };
   }
   throw new HttpsError('invalid-argument', 'bad-action');
@@ -1063,6 +1064,7 @@ async function waHandle(m) {
         tx.set(mref, { on: true, key, last4: m.from.slice(-4), at: Date.now() });
         return u;
       });
+      if (got) await waAdminMark(got, m.from);   // (12.12.2026) מנהל שחיבר וואטסאפ – מקבל לשם התראה על כל פנייה חדשה ב"צור קשר"
       return waSend(m.from, got ? '✅ מחובר! מעכשיו כל צילום של הלוח שתשלחו לכאן ייכנס למחברת המתאימה.\n\n' + WA_HELP : 'הקוד לא נכון או שעבר הזמן שלו. מקבלים קוד חדש באתר: תפריט ← וואטסאפ.');
     }
     // "מחק" – מוחקים מהמחברת את מה שהבוט הכניס בפעם האחרונה
@@ -1083,7 +1085,7 @@ async function waHandle(m) {
       return waSend(m.from, ok ? `נמחק מהמחברת "${title}" ✓` : 'לא מצאתי את זה במחברת – אולי כבר שינית את זה באתר.');
     }
     if (/^(ניתוק|נתק|stop|unlink)$/i.test(t)) {
-      if (uid) { await db.doc(`waLinks/${key}`).delete(); await db.doc(`users/${uid}/meta/whatsapp`).delete().catch(() => {}); }
+      if (uid) { await db.doc(`waLinks/${key}`).delete(); await db.doc(`users/${uid}/meta/whatsapp`).delete().catch(() => {}); await db.doc(`waAdmin/${uid}`).delete().catch(() => {}); }
       return waSend(m.from, 'התנתקתם. התמונות לא ייכנסו יותר למחברות. אפשר להתחבר שוב מהאתר מתי שרוצים.');
     }
     return waSend(m.from, uid ? WA_HELP : `היי! כדי שהתמונות ייכנסו למחברות שלכם, צריך קודם לחבר את המספר:\nבאתר ${SITE} ← תפריט ← וואטסאפ ← לשלוח לכאן את הקוד.`);
@@ -1464,4 +1466,62 @@ exports.aiAdmin = onCall({ region: 'europe-west1' }, async req => {
   const [cfg, cur, prev] = await Promise.all([db.doc('config/ai').get(), db.doc(`aiCost/${mon}`).get(), db.doc(`aiCost/${pm}`).get()]);
   const c = cfg.exists ? cfg.data() : { pro: true }, x = cur.exists ? cur.data() : {}, p = prev.exists ? prev.data() : {};
   return { pro: c.pro !== false, proAt: c.proAt || 0, day, mon, cur: { usd: x.usd || 0, n: x.n || 0, d: x.d || {}, m: x.m || {}, k: x.k || {} }, prev: { mon: pm, usd: p.usd || 0, n: p.n || 0 } };
+});
+
+// ===== צור קשר (12.12.2026, אבא): הערה/באג, רעיון, שיתוף פעולה =====
+// התלמיד שולח רק הודעה (השם מצורף לבד, לא צריך טלפון או אימייל). הכתיבה רק דרך השרת – כדי להגביל ספאם:
+// לכל משתמש עד CONTACT_HOUR בשעה ו-CONTACT_DAY ביום, ולפחות CONTACT_GAP_MS בין פנייה לפנייה (contactRate/{uid} – רק שרת).
+// נשמר ב-contact/{id} {uid, name, email, type, msg, rc, at, st: new|done, ans, ansAt, seen}. מנהלים קוראים ועונים בניהול האתר (לשונית "פניות"),
+// והתלמיד רואה את התשובה באתר. התראה למנהלים: Push (מי שפתח את ניהול האתר נרשם ב-contactAdmins/{uid}) + וואטסאפ (waAdmin/{uid} – נשמר כשמנהל מחבר וואטסאפ).
+// שימו לב: וואטסאפ מרשה הודעה חופשית רק 24 שעות אחרי שהמנהל כתב לבוט. אחרי זה – רק תבנית מאושרת (WA_NOTIFY_TPL ב-functions/.env, עם משתנה אחד).
+const CONTACT_TYPES = { bug: 'הערה / באג', idea: 'רעיון', collab: 'שיתוף פעולה' };
+const CONTACT_HOUR = 3, CONTACT_DAY = 8, CONTACT_GAP_MS = 30000, CONTACT_MAX = 1500;
+async function isAdminUid(uid) {
+  try { const u = await getAuth().getUser(uid); return isAdminTok({ email: u.email, email_verified: u.emailVerified }); } catch { return false; }
+}
+async function waAdminMark(uid, phone) {
+  try { if (await isAdminUid(uid)) await db.doc(`waAdmin/${uid}`).set({ to: String(phone), at: Date.now() }); } catch (e) { console.warn('waAdmin', String(e && e.message).slice(0, 100)); }
+}
+async function waNotify(to, text) {
+  if (await waSend(to, text)) return true;
+  const tpl = String(process.env.WA_NOTIFY_TPL || '').trim(); if (!tpl) return false;
+  try {
+    const r = await fetch(`${GRAPH}/${WA_PHONE_ID.value().trim()}/messages`, {
+      method: 'POST', headers: { Authorization: `Bearer ${WA_TOKEN.value().trim()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: tpl, language: { code: process.env.WA_NOTIFY_LANG || 'he' }, components: [{ type: 'body', parameters: [{ type: 'text', text: String(text).replace(/\s+/g, ' ').slice(0, 900) }] }] } }),
+    });
+    if (!r.ok) console.warn('wa tpl', r.status, (await r.text()).slice(0, 300));
+    return r.ok;
+  } catch (e) { console.warn('wa tpl', String(e && e.message).slice(0, 200)); return false; }
+}
+exports.contactSend = onCall({ region: 'europe-west1', secrets: [VAPID_PRIVATE, WA_TOKEN], timeoutSeconds: 30 }, async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'login');
+  const uid = req.auth.uid, d = req.data || {};
+  const type = CONTACT_TYPES[d.type] ? d.type : 'bug';
+  const msg = String(d.msg || '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').trim().slice(0, CONTACT_MAX);
+  const rc = String(d.rc || '').replace(/[\x00-\x1f]/g, '').trim().slice(0, 120);
+  if (msg.length < 3) throw new HttpsError('invalid-argument', 'short');
+  const now = Date.now(), rate = db.doc(`contactRate/${uid}`), ref = db.collection('contact').doc();
+  let name = String(req.auth.token.name || '').slice(0, 80);
+  try { const st = await db.doc(`stats/${uid}`).get(); if (st.exists && st.data().name) name = String(st.data().name).slice(0, 80); } catch {}
+  await db.runTransaction(async tx => {
+    const r = await tx.get(rate), t = ((r.exists && r.data().t) || []).filter(x => now - x < 864e5);
+    if (t.length && now - Math.max(...t) < CONTACT_GAP_MS) throw new HttpsError('resource-exhausted', 'gap');
+    if (t.filter(x => now - x < 36e5).length >= CONTACT_HOUR || t.length >= CONTACT_DAY) throw new HttpsError('resource-exhausted', 'limit');
+    tx.set(rate, { t: [...t, now] });
+    tx.set(ref, { uid, name, ...(req.auth.token.email ? { email: String(req.auth.token.email).slice(0, 200) } : {}), type, msg, ...(rc ? { rc } : {}), at: now, st: 'new' });
+  });
+  // התראה למנהלים – לא מחכים לה כדי להחזיר תשובה לתלמיד מהר, אבל כן מסיימים לפני שהפונקציה נגמרת
+  const title = `פנייה חדשה: ${CONTACT_TYPES[type]}`, who = name || 'משתמש בלי שם';
+  try {
+    const admins = (await db.collection('contactAdmins').get()).docs.map(x => x.id);
+    const subs = (await Promise.all(admins.map(a => db.collection(`users/${a}/push`).get().then(s => s.docs).catch(() => [])))).flat();
+    if (subs.length) await pushSendAll(pushLib(), subs, { title, body: `${who}: ${shortT(msg)}`, tag: 'contact-' + ref.id });
+  } catch (e) { console.warn('contact push', String(e && e.message).slice(0, 100)); }
+  try {
+    const was = (await db.collection('waAdmin').get()).docs.map(x => x.data().to).filter(Boolean);
+    const text = `${title}\nמאת: ${who}\n\n${msg.slice(0, 900)}${rc ? `\n\nלחזור אליו: ${rc}` : ''}\n\nלענות: ${SITE} ← ניהול האתר ← פניות`;
+    await Promise.all([...new Set(was)].map(to => waNotify(to, text)));
+  } catch (e) { console.warn('contact wa', String(e && e.message).slice(0, 100)); }
+  return { ok: true, id: ref.id };
 });
