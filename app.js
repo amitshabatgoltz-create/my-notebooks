@@ -7250,14 +7250,21 @@ $('hwFilters').addEventListener('click', e => { const b = e.target.closest('[dat
 
 /* ---- ערוץ מהיר: Realtime Database ---- */
 const hsh = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + ':' + str.length; };
-function remember(L, html) { L.hist = L.hist || new Map(); L.hist.set(hsh(html), html); if (L.hist.size > 60) L.hist.delete(L.hist.keys().next().value); }
+// (13.12.2026) עד 400 גרסות (ועד ~4 מיליון תווים) – קודם 60, שזה רק 3 שניות של הקלדה (שולחים כמעט כל אות), ואז שמירה של החבר שהגיעה באיחור נחשבה "חדשה"
+function remember(L, html) { L.hist = L.hist || new Map(); L.histN = (L.histN || 0); if (!L.hist.has(hsh(html))) L.histN += html.length; L.hist.delete(hsh(html)); L.hist.set(hsh(html), html);
+  while (L.hist.size > 400 || (L.histN > 4e6 && L.hist.size > 20)) { const k = L.hist.keys().next().value; L.histN -= L.hist.get(k).length; L.hist.delete(k); } }
 function handleRemote(L, s, fromStore) {
   L.remote = { ...(L.remote || {}), ...s };
   if (s.title && document.activeElement !== $('title') && $('title').value !== s.title) $('title').value = s.title;
   // הבעלים מעדכן גם את המחברת השמורה שלו (רק מהשמירה האמיתית)
   if (fromStore && !String(openId).startsWith('share:')) { const nb = notebooks.find(x => x.shareId === L.id); if (nb && !dirty) updateDoc(nbDoc(nb.id), { html: s.html, title: s.title || nb.title, updatedAt: s.updatedAt || Date.now() }).catch(() => {}); }
   // את הטקסט עצמו מקבלים מהערוץ המהיר – אלא אם זו גרסה שלא ראינו בו (למשל חבר שהערוץ המהיר לא עובד אצלו)
-  if (fromStore && L.rt && (!L.hist || L.hist.has(hsh(s.html || '')))) return;
+  if (fromStore && L.rt) {
+    if (!L.hist || L.hist.has(hsh(s.html || ''))) return;
+    // (13.12.2026, עמית: "זה פשוט מוחק לאחד מאיתנו") מי שכותב בערוץ המהיר – כל מה שהוא כתב כבר הגיע משם.
+    // השמירה שלו ב-Firestore מגיעה באיחור ועם גרסה ישנה; אם מכניסים אותה, העורך חוזר אחורה והשילוב הבא מוחק את מה שנכתב מאז
+    if (s.updatedBy === me.uid || (L.rtBy && L.rtBy.has(s.updatedBy))) return;
+  }
   if (typeof s.html !== 'string' || s.html === L.srv) return;
   if (saving) { L.again = true; return; }               // באמצע שמירה: אחריה נסנכרן שוב
   if (!dirty && clean($('editor').innerHTML) === L.base) {
@@ -7274,6 +7281,7 @@ function startRtdb(L) {
   L.rt.offCur = onValue(dbRef(rtdb, `cursors/${L.id}`), snap => {
     if (live !== L) return; const v = snap.val() || {}; const now = Date.now();
     L.others = Object.entries(v).map(([id, d]) => ({ id, ...d })).filter(p => p.id !== me.uid && now - (p.at || 0) < 90000);
+    L.rtBy = L.rtBy || new Set(); Object.keys(v).forEach(id => L.rtBy.add(id));   // מי שנמצא בערוץ המהיר
     paintPresence(L.others); paintCursors();
   });
   let first = true;
@@ -7282,6 +7290,7 @@ function startRtdb(L) {
     // הערך הראשון הוא מה שנשאר מהפעם הקודמת (אולי ישן): את הגרסה העדכנית כבר קיבלנו מהשמירה, אז לא מחזירים אחורה
     if (first) { first = false; return; }
     if (!v || v.by === me.uid || typeof v.html !== 'string') return;
+    (L.rtBy = L.rtBy || new Set()).add(v.by);
     if (v.title && document.activeElement !== $('title') && $('title').value !== v.title) $('title').value = v.title;
     // שילוב בשלושה כיוונים מול הגרסה שהחבר בנה עליה
     const base = (L.hist && L.hist.get(v.baseH)) || L.base;
