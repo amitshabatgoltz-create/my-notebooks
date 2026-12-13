@@ -9340,6 +9340,7 @@ function contactDialog() {
     setTimeout(() => msg.focus(), 50);
   });
 }
+$('sideContact')?.addEventListener('click', () => contactDialog());   // (13.12.2026) גם טאב בתפריט הצד, מתחת ל"חנות"
 $('contactBtn')?.addEventListener('click', () => { $('userMenu').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); contactDialog(); });
 // בדיקה מקומית: __cfTest() – החלון; __cfTest('adm') – הלשונית בניהול עם פניות לדוגמה
 if (location.hostname === 'localhost') window.__cfTest = mode => { if (mode === 'adm') { $('app').classList.remove('hidden'); $('login').classList.add('hidden'); document.querySelectorAll('.view').forEach(v => v.classList.add('hidden')); $('adminView').classList.remove('hidden'); $('admBody').innerHTML = '<div id="admMsg"></div>'; admMsgList = [{ id: 'a', uid: 'x', name: 'נועה', email: 'n@example.com', type: 'bug', msg: 'כשאני לוחצת על צילום לוח בטלפון זה נתקע.\nבכיתה ח׳', at: Date.now() - 36e5, st: 'new' }, { id: 'b', uid: 'y', name: 'יואב', type: 'idea', msg: 'אפשר להוסיף מצב לילה למחברות?', rc: '050-0000000', at: Date.now() - 864e5, st: 'new' }, { id: 'c', uid: 'z', name: 'מורה', type: 'collab', msg: 'אני מורה ורוצה להשתמש עם הכיתה', at: Date.now() - 3 * 864e5, st: 'done', ans: 'בשמחה! נחזור אלייך במייל', ansAt: Date.now() - 2 * 864e5, seen: true }]; admMsgF = 'all'; admMsgPaint(); return; } me = me || { uid: 'localtest', displayName: 'בדיקה' }; contactDialog(); };
