@@ -4123,6 +4123,7 @@ const SCHOOL_HOLS = [
   { n: 'שבועות', s: '2027-06-10', e: '2027-06-11', a: 'wheat' },
   { n: 'החופש הגדול', s: '2027-06-21', e: '2027-08-31', a: 'sun', summer: true },   // יסודי: מ-1.7
 ];
+const MO_HOL_NEAR = 30;   // מכמה ימים לפני החג מראים ספירה
 const HANUKKAH_EVE = ['2026-12-04', '2027-12-24'];   // הערב של הנר הראשון
 const MO_LINES = ['צעד קטן כל יום עושה הבדל גדול.', 'מי ששואל – לומד פעמיים.', 'לא חייבים להיות מושלמים, רק להמשיך.', 'עשר דקות חזרה היום חוסכות שעה לפני המבחן.', 'כל מומחה היה פעם מתחיל.', 'קודם הדבר הכי קשה, ואז הכל קל יותר.', 'הפסקה קצרה היא גם חלק מהלמידה.', 'טעות היא סימן שאתה מנסה.', 'היום הוא הזדמנות חדשה.', 'לאט וביטחון – זה עדיין קדימה.'];
 let moOn = null;   // null = עוד לא בדקנו בביקור הזה
@@ -4229,7 +4230,9 @@ function morningPaint() {
   } else if (next) {
     const dn = daysUntil(next.s), s = fromKey(next.s), e = fromKey(next.e);
     const range = next.s === next.e ? `${s.getDate()}.${s.getMonth() + 1}` : `${s.getDate()}.${s.getMonth() + 1}–${e.getDate()}.${e.getMonth() + 1}`;
-    hol = `<div class="mo-hol-art">${moArt(next.a)}</div><div class="mo-hol-tx"><span class="mo-num"><b>${dn === 1 ? 'מחר' : dn}</b>${dn === 1 ? '' : '<small>ימים</small>'}</span><span>${next.summer ? 'עד החופש הגדול' : next.a === 'flag' ? 'עד ' + next.n : 'עד חופשת ' + next.n}</span><small dir="ltr">${range}</small></div>`;
+    // 13.12.2026, עמית: "100 ימים" מייאש – כשרחוק רק השם של החג, והמספר רק בחודש האחרון
+    if (dn > MO_HOL_NEAR) hol = `<div class="mo-hol-art">${moArt(next.a)}</div><div class="mo-hol-tx"><span>${next.summer ? 'בסוף השנה' : 'החג הבא'}</span><b class="mo-far">${next.summer ? 'החופש הגדול' : next.n}</b><small dir="ltr">${range}</small></div>`;
+    else hol = `<div class="mo-hol-art">${moArt(next.a)}</div><div class="mo-hol-tx"><span class="mo-num"><b>${dn === 1 ? 'מחר' : dn}</b>${dn === 1 ? '' : '<small>ימים</small>'}</span><span>${next.summer ? 'עד החופש הגדול' : next.a === 'flag' ? 'עד ' + next.n : 'עד חופשת ' + next.n}</span><small dir="ltr">${range}</small></div>`;
   }
   el.innerHTML = `<button type="button" class="mo-x" data-mo="x" aria-label="סגירה">✕</button>
     <div class="mo-head"><div class="mo-art">${art}</div><div class="mo-hi"><p class="mo-date">יום ${HE_DAYS[dow]}, ${now.getDate()} ב${HE_MONTHS[now.getMonth()]}</p><h2>${esc(name ? `${greeting()}, ${name}` : greeting())}</h2><p class="mo-sub">${esc(sub)}</p></div></div>

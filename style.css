@@ -3951,6 +3951,7 @@ html[data-theme="dark"] .morning.han{--mo-a:#1E3A78;--mo-b:#142045;--mo-c:#3A321
 .mo-hol-tx{display:flex;flex-direction:column;min-width:0;font-size:14px}
 .mo-hol-tx>b{font-size:20px;font-weight:800}
 .mo-hol-tx small{opacity:.7;font-size:12.5px}
+.mo-hol-tx>b.mo-far{font-size:26px;line-height:1.15;color:var(--mo-art)}
 .mo-num{display:flex;align-items:baseline;gap:5px}
 .mo-num b{font-size:34px;font-weight:800;line-height:1;letter-spacing:-.02em;color:var(--mo-art)}
 .mo-num small{font-size:14px;font-weight:700;opacity:.75}
