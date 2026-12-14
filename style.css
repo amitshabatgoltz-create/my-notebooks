@@ -4570,3 +4570,5 @@ html[data-theme="dark"] .han{border-color:rgba(246,199,68,.3);box-shadow:0 22px 
 .am-btns{display:flex;gap:6px;flex-wrap:wrap}
 .am-del{margin-inline-start:auto}
 @media (max-width:480px){.cf-types .ask-role small{display:none}}
+/* (14.12.2026, עמית) טבלה במחברת עם קווים/משבצות/נקודות: הקווים של הדף לא עוברים בתוך הטבלה */
+.page[data-bg] #editor table{background:var(--surface);position:relative}
