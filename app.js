@@ -3988,14 +3988,14 @@ function schoolDialog(first = false) {
   let pick = school && +school.c ? { c: school.c, n: school.n, t: school.t || '' } : null, g = school ? school.g || 0 : 0, k = school ? school.k || 0 : 0;
   dialog(d => {
     d.classList.add('sch-dlg');
-    d.innerHTML = (first ? `<h3>לפני שמתחילים</h3><p class="sch-first">כדי שנוכל לעדכן לך את מערכת השעות ואת לוח המבחנים של הכיתה – נא למלא את בית הספר והכיתה.</p><p class="muted-s">רק את/ה ומנהלי האתר רואים את זה.</p>`
+    d.innerHTML = (first ? `<div class="sch-step">שלב 2 מתוך 2</div><h3>בית הספר והכיתה שלך</h3><p class="sch-first">כדי שנוכל לעדכן לך את מערכת השעות ואת לוח המבחנים של הכיתה – נא למלא את בית הספר והכיתה.</p><p class="muted-s">רק את/ה ומנהלי האתר רואים את זה.</p>`
       : `<h3>בית הספר והכיתה שלך</h3><p class="muted-s">ככה נוכל לחבר אותך לחברים מהכיתה. רק את/ה ומנהלי האתר רואים את זה.</p>`) + `
       <label class="sch-l" for="schQ">בית ספר</label>
       <div class="sch-picked hidden"><span class="sch-pn" dir="auto"></span><button type="button" class="link sch-chg">שינוי</button></div>
       <div class="sch-search"><input id="schQ" type="search" dir="auto" autocomplete="off" placeholder="שם בית הספר או היישוב…"><div class="sch-res" role="listbox" aria-label="בתי ספר"></div></div>
       <label class="sch-l">שכבה</label><div class="sch-grades">${GRADE_HE.map((x, i) => `<button type="button" class="chip-btn" data-g="${i + 1}">${x}</button>`).join('')}</div>
       <div class="sch-kwrap hidden"><label class="sch-l">באיזו כיתה?</label><div class="sch-cls"></div></div>
-      <div class="sch-btns"><button type="button" class="btn btn-ghost" data-a="x">${school ? 'סגירה' : 'לא עכשיו'}</button><button type="button" class="btn btn-primary" data-a="ok" disabled>שמירה</button></div>`;
+      <div class="sch-btns"><button type="button" class="btn btn-ghost" data-a="x">${school ? 'סגירה' : first ? 'דילוג' : 'לא עכשיו'}</button><button type="button" class="btn btn-primary" data-a="ok" disabled>שמירה</button></div>`;
     const q = d.querySelector('#schQ'), res = d.querySelector('.sch-res'), ok = d.querySelector('[data-a="ok"]'), picked = d.querySelector('.sch-picked'), search = d.querySelector('.sch-search');
     const kwrap = d.querySelector('.sch-kwrap'), kbox = d.querySelector('.sch-cls');
     const valid = () => { ok.disabled = !(pick && pick.n && +pick.c && g); };
