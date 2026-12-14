@@ -5585,6 +5585,7 @@ function shareRender(id, snap) {
   {
     if (!snap.exists()) { $('shTitle').textContent = 'המחברת לא זמינה'; $('shOwner').textContent = ''; $('shBody').innerHTML = '<p class="sh-empty">הקישור הזה בוטל, או שהמחברת נמחקה.</p>'; $('shCopy').classList.add('hidden'); if (me) deleteDoc(doc(db, 'users', me.uid, 'shared', id)).catch(() => {}); return; }
     const s = snap.data(); const mine = me && s.owner === me.uid;
+    if (me && !mine && s.owner) refFromShare(s.owner);   // (14.12.2026) חבר חדש שהגיע דרך מחברת משותפת = נספר כחבר של מי ששיתף
     if (me && !mine && s.src && !shSrcTried.has(id)) { shSrcTried.add(id); getDoc(memberDoc(s.src, me.uid)).then(m => { if (shareParam === id && m.exists() && m.data().mode === 'edit') { toast('יש לך הרשאה לערוך – פותח את המחברת לעריכה'); openShare(s.src); } }).catch(() => {}); }
     if (me && !mine && memWatch && memWatch.id === id && !memWatch.loaded) return;   // מחכים לדעת מה ההרשאה שלי לפני שמציגים
     if (me && !mine && memberModes.get(id) === 'none') { shareRemoved(id); return; }
@@ -12487,6 +12488,15 @@ async function refJoin() {
     track('ref_join', {});
     setTimeout(() => toast(res && res.welcome ? `ברוך הבא! קיבלת מתנה מהחבר שהזמין אותך: ${res.welcome} לומיקס, ועוד תמונה לטקסט ועוד סיכום היום ✓` : 'ברוך הבא! קיבלת מתנה מהחבר שהזמין אותך: עוד תמונה לטקסט ועוד סיכום היום ✓'), 2500);
   } catch (e) { console.warn('ref', e && e.message); }
+}
+// (14.12.2026, עמית) ילד שיתף מחברת, החבר נרשם דרכה – ולא נספר, כי רק ?r= נספר. עכשיו גם מחברת משותפת: אם החשבון חדש (3 ימים) ולא הגיע דרך חבר אחר
+const refShareTried = new Set();
+function refFromShare(owner) {
+  if (!me || !owner || owner === me.uid || refShareTried.has(me.uid) || !/^[A-Za-z0-9]{20,40}$/.test(owner)) return;
+  const born = Date.parse(me.metadata && me.metadata.creationTime || '') || 0;
+  if (isAdmin() || Date.now() - born > 3 * 864e5) return;
+  let k = 'refShare:' + me.uid; try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); if (!localStorage.getItem('refBy')) localStorage.setItem('refBy', owner); } catch { return; }
+  refShareTried.add(me.uid); track('ref_from_share', {}); refJoin();
 }
 const refCount = () => refList.length;
 const refHas = k => refCount() >= k;
