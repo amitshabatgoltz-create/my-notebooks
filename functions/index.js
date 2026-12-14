@@ -707,6 +707,7 @@ exports.giftClaim = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async
 });
 // (3.12.2026, עמית: ילדים הביאו חברים ולא קיבלו לומיקס) הרישום של חבר חדש עובר דרך השרת.
 // קודם הדפדפן כתב לבד, והכלל דרש שעוד אין stats – אבל משהו אחר כתב stats לפני (כניסה/בית ספר), והרישום נכשל בשקט.
+const REF_WELCOME = 10;
 exports.refJoin = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async req => {
   const uid = req.auth && req.auth.uid; if (!uid) throw new HttpsError('unauthenticated', 'login');
   const r = String((req.data || {}).r || '');
@@ -714,15 +715,21 @@ exports.refJoin = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async r
   const me = await getAuth().getUser(uid).catch(() => null);
   if (!me) return { ok: false, why: 'bad' };
   if (Date.now() - (Date.parse(me.metadata.creationTime) || 0) > 3 * 864e5) return { ok: false, why: 'old' };
-  if (!(await getAuth().getUser(r).catch(() => null))) return { ok: false, why: 'bad' };
-  const jref = db.doc(`refs/${r}/joined/${uid}`), sref = db.doc(`stats/${uid}`);
+  const rUser = await getAuth().getUser(r).catch(() => null);
+  if (!rUser) return { ok: false, why: 'bad' };
+  const jref = db.doc(`refs/${r}/joined/${uid}`), sref = db.doc(`stats/${uid}`), wref = db.doc(`wallet/${uid}`);
+  const first = s => String(s || '').trim().split(/\s+/)[0].slice(0, 30);   // רק השם הפרטי
   return db.runTransaction(async tx => {
-    const [j, s] = await Promise.all([tx.get(jref), tx.get(sref)]);
+    const [j, s, wsn] = await Promise.all([tx.get(jref), tx.get(sref), tx.get(wref)]);
     if (j.exists) return { ok: true, again: true };
     if (s.exists && s.data().ref) return { ok: false, why: 'has' };   // כבר נרשם דרך חבר אחר
     tx.create(jref, { name: String(me.displayName || 'חבר').slice(0, 60), at: Date.now() });
     tx.set(sref, { ref: r }, { merge: true });
-    return { ok: true };
+    // (14.12.2026, עמית) מי שחבר הביא אותו מקבל 10 לומיקס, עם השם של מי שהביא
+    const w = wsn.exists ? wsn.data() : {};
+    const log = [{ t: 'refWelcome', a: REF_WELCOME, at: Date.now(), m: first(rUser.displayName) || 'חבר' }, ...(w.log || [])].slice(0, 20);
+    tx.set(wref, { bal: (w.bal || 0) + REF_WELCOME, total: (w.total || 0) + REF_WELCOME, log }, { merge: true });
+    return { ok: true, welcome: REF_WELCOME };
   });
 });
 // חבר שהצטרף דרך הקישור שלך = 30 גירים
@@ -736,6 +743,9 @@ exports.chalkFriend = onDocumentCreated({ document: 'refs/{ref}/joined/{uid}', r
       const fm = w.fm && w.fm.m === mon ? w.fm : { m: mon, n: 0 };
       if (fm.n >= 10) return;
       const r = earnIn(tx, w, 'friend');
+      // (14.12.2026) השם הפרטי של החבר בלוג – באתר: "דני הצטרף/ה מהקישור שלך"
+      const nm = String((ev.data && ev.data.data() && ev.data.data().name) || '').trim().split(/\s+/)[0].slice(0, 30);
+      if (r.got && nm && r.w.log && r.w.log[0] && r.w.log[0].t === 'friend') r.w.log[0] = { ...r.w.log[0], m: nm };
       if (r.got) tx.set(ref, { ...r.w, fm: { m: mon, n: fm.n + 1 } });
     });
   } catch (e) { console.warn('chalkFriend', String(e && e.message).slice(0, 80)); }

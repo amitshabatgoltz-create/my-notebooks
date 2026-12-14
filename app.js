@@ -11658,7 +11658,7 @@ const SHOP = [
   { id: 'hb_space', g: 'home', p: 200, t: 'עיצוב שלם חלל למסך הבית' }, { id: 'hb_forest', g: 'home', p: 200, t: 'עיצוב שלם יער למסך הבית' }, { id: 'hb_photo', g: 'home', p: 150, t: 'תמונה שלי לרקע' },
 ];
 const SKINS = { gold: '#C98A04', chalk: '#2F7D5B', sunset: '#EE5A4F', ocean: '#0B86B5' };
-const EARN_TX = { gift: 'מתנה מעמית', friendBack: 'על החברים שכבר הבאת', day: 'כניסה יומית', big: 'פרס גדול ברצף', ocr: 'צילום לוח', nb: 'כתבת במחברת', friend: 'חבר הצטרף מהקישור שלך', ask: 'שאלת את העוזר', quest: 'השלמת את היום שלך!', fc: 'הכנת כרטיסיות', sum: 'עשית סיכום', pr: 'עשית דף תרגול', han: 'נר חנוכה', hanGelt: 'דמי חנוכה', hanOil: 'פך שמן', hanBig: 'פרס חנוכה', hanFriend: 'חבר הדליק נר דרך הקישור שלך' };
+const EARN_TX = { gift: 'מתנה מעמית', friendBack: 'על החברים שכבר הבאת', day: 'כניסה יומית', big: 'פרס גדול ברצף', ocr: 'צילום לוח', nb: 'כתבת במחברת', friend: 'חבר הצטרף מהקישור שלך', ask: 'שאלת את העוזר', quest: 'השלמת את היום שלך!', fc: 'הכנת כרטיסיות', sum: 'עשית סיכום', pr: 'עשית דף תרגול', han: 'נר חנוכה', hanGelt: 'דמי חנוכה', hanOil: 'פך שמן', hanBig: 'פרס חנוכה', hanFriend: 'חבר הדליק נר דרך הקישור שלך', refWelcome: 'חבר הביא אותך – מתנת הצטרפות' };
 // משימות היום – אותה רשימה כמו QUEST_KINDS בשרת. day = נכנסת היום (קורה לבד)
 // (24.11.2026) המשימות מתחלפות כל יום – אותה טבלה בשרת (QUEST_PAIRS). 'day' תמיד ראשון
 // (25.11.2026) משימה נספרת רק כשבאמת סיימו (הכניסו למחברת / עברו על כרטיסיות). השרת בודק שה-AI באמת הכין את זה היום
@@ -11717,8 +11717,10 @@ function walletPaint(prev) {
   const now = wallet.bal || 0, was = prev ? prev.bal || 0 : now, got = now - was;
   if (got > 0 && burstHold) { burstHold.push([got, was, now]); hanPaint(); return; }   // חנוכה: הלומיקס מחכים עד שפותחים את התיבה
   if (got > 0) {
-    const t = (wallet.log && wallet.log[0] && wallet.log[0].t) || '', gm = t === 'gift' && wallet.log[0].m;
-    chalkBurst(got, gm ? 'מתנה מ' + gm : (EARN_TX[t] || ''), t === 'quest' || t === 'big' || t === 'friend', was, now);
+    const t = (wallet.log && wallet.log[0] && wallet.log[0].t) || '', m = wallet.log && wallet.log[0] && wallet.log[0].m;
+    // (14.12.2026, עמית) עם השם: "דני הצטרף מהקישור שלך" / "דני הביא אותך"
+    const lbl = t === 'gift' && m ? 'מתנה מ' + m : t === 'friend' && m ? `${m} הצטרף/ה מהקישור שלך` : t === 'refWelcome' && m ? `${m} הביא/ה אותך – מתנת הצטרפות` : (EARN_TX[t] || '');
+    chalkBurst(got, lbl, t === 'quest' || t === 'big' || t === 'friend' || t === 'refWelcome', was, now);
     track('chalk_earn', { n: got, t });
   } else $('chalkN').textContent = now.toLocaleString('he-IL');
   earnTagsPaint(); giftPaint(); hanPaint();
@@ -12483,7 +12485,7 @@ async function refJoin() {
     if (res && res.again) { try { localStorage.removeItem('refBy'); } catch {} return; }
     try { localStorage.removeItem('refBy'); localStorage.setItem('refNew:' + me.uid, todayKey()); } catch {}   // מתנה לחבר החדש: היום הראשון
     track('ref_join', {});
-    setTimeout(() => toast('ברוך הבא! קיבלת מתנה מהחבר שהזמין אותך: עוד תמונה לטקסט ועוד סיכום היום ✓'), 2500);
+    setTimeout(() => toast(res && res.welcome ? `ברוך הבא! קיבלת מתנה מהחבר שהזמין אותך: ${res.welcome} לומיקס, ועוד תמונה לטקסט ועוד סיכום היום ✓` : 'ברוך הבא! קיבלת מתנה מהחבר שהזמין אותך: עוד תמונה לטקסט ועוד סיכום היום ✓'), 2500);
   } catch (e) { console.warn('ref', e && e.message); }
 }
 const refCount = () => refList.length;
