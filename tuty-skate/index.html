@@ -56,6 +56,10 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #tbtns button{padding:10px 14px;font-size:16px;min-width:80px}
 #tbtns #bgrab.on{background:#ffd23f}
 #tbtns .ollie{grid-column:1/3;background:var(--red);box-shadow:0 4px 0 var(--deep);font-size:20px}
+#maps{display:flex;gap:8px;justify-content:center;margin:4px 0 8px;flex-wrap:wrap}
+#maps .mapb{font-size:17px;padding:9px 18px;min-height:44px;background:#f1e6e7;color:var(--ink);box-shadow:0 3px 0 #c9b3b6}
+#maps .mapb.on{background:var(--red);color:#fff;box-shadow:0 3px 0 var(--deep)}
+#mapinfo{font-size:13px;color:#6b3a3e;margin-bottom:8px;min-height:18px}
 @media (prefers-reduced-motion:reduce){#pop,.bar i{transition:none}}
 </style>
 </head>
@@ -113,6 +117,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
     </details>
     <p style="font-size:14px"><b>המפה:</b> מתחילים בפסגה של ההר, גולשים בכביש למטה (מדרגות עם מעקות, קפיצה גדולה, קירות בצדדים) ומגיעים לסקייטפארק. <b>R</b> / 🎮 Back / 📍 = לקפוץ לנקודה הבאה במפה.</p>
     <p style="font-size:14px">גריינד: נוחתים על מעקה או על קצה של לדג'. רמפה גדולה בצדדים: נוסעים אליה מהר וטסים למעלה.</p>
+    <div id="maps"><button type="button" class="mapb on" data-map="neo">🌃 ניאו 2099</button></div>
+    <div id="mapinfo"></div>
     <div class="bar"><i id="loadbar"></i></div>
     <div id="loadtxt">מכין את הקרש…</div>
     <button id="go" disabled>יאללה, לרכוב!</button>
@@ -142,6 +148,12 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/jsm/loaders/GLTFLoader.js';
+import { EffectComposer } from './lib/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from './lib/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from './lib/jsm/postprocessing/UnrealBloomPass.js';
+import { GTAOPass } from './lib/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from './lib/jsm/postprocessing/OutputPass.js';
+import { RoomEnvironment } from './lib/jsm/environments/RoomEnvironment.js';
 {
 const $ = id => document.getElementById(id);
 if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('coarse');
@@ -160,12 +172,28 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xa9d4ff);
 scene.fog = new THREE.Fog(0xcfe6ff, 55, 170);
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 420);
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x8a7a66, 1.35));
-const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+// image quality: image-based lighting, ambient occlusion, bloom, multisampled HDR buffer
+const LOWQ = matchMedia('(pointer: coarse)').matches || /[?&]lowq/.test(location.search);
+{ const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(renderer), 0.04).texture; }
+scene.environmentIntensity = 0.45;
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: LOWQ ? 0 : 4 }));
+composer.setPixelRatio(renderer.getPixelRatio());
+composer.addPass(new RenderPass(scene, camera));
+let gtao = null;
+if (!LOWQ) {
+  gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+  gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
+  gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+  gtao.blendIntensity = 0.85; composer.addPass(gtao);
+}
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.18, 0.5, 0.92); composer.addPass(bloom);
+composer.addPass(new OutputPass());
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
+const hemi = new THREE.HemisphereLight(0xe6f4ff, 0x8a7a66, 1.0); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.0);
+sun.castShadow = true; sun.shadow.mapSize.set(LOWQ ? 2048 : 4096, LOWQ ? 2048 : 4096);
 Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
-sun.shadow.bias = -0.0006; scene.add(sun, sun.target);
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
 
 /* ================= textures ================= */
 function canvasTex(w, h, draw, repeat) {
@@ -174,16 +202,66 @@ function canvasTex(w, h, draw, repeat) {
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   return t;
 }
-const concreteTex = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#c9ccce'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '60,60,60'},${Math.random() * .08})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-  g.strokeStyle = 'rgba(80,80,80,.35)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h);
+// tileable value noise (fractal) for surface detail
+function fbmField(N, oct, seed) {
+  const out = new Float32Array(N * N); let amp = 1, tot = 0, s = seed;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let o = 0; o < oct; o++) {
+    const G = 4 << o, grid = new Float32Array(G * G).map(rnd);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fx = x / N * G, fy = y / N * G, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), g = (i, j) => grid[((j % G) * G) + (i % G)];
+      const v = g(x0, y0) * (1 - sx) * (1 - sy) + g(x0 + 1, y0) * sx * (1 - sy) + g(x0, y0 + 1) * (1 - sx) * sy + g(x0 + 1, y0 + 1) * sx * sy;
+      out[y * N + x] += v * amp;
+    }
+    tot += amp; amp *= 0.55;
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= tot;
+  return out;
+}
+function normalFromHeight(hf, N, strength) {          // height field -> tangent-space normal map
+  const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const hL = hf[y * N + (x + N - 1) % N], hR = hf[y * N + (x + 1) % N], hU = hf[((y + N - 1) % N) * N + x], hD = hf[((y + 1) % N) * N + x];
+    let nx = (hL - hR) * strength, ny = (hU - hD) * strength, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    const i = (y * N + x) * 4; im.data[i] = (nx * 0.5 + 0.5) * 255; im.data[i + 1] = (ny * 0.5 + 0.5) * 255; im.data[i + 2] = (nz * 0.5 + 0.5) * 255; im.data[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+const TEXN = LOWQ ? 256 : 512;
+const concreteHF = fbmField(TEXN, 6, 1234);
+const concreteTex = canvasTex(TEXN, TEXN, (g, w, h) => {
+  const im = g.createImageData(w, h), stain = fbmField(w, 3, 99);
+  for (let i = 0; i < w * h; i++) {
+    const n = concreteHF[i], s = stain[i], grit = Math.random() * 0.06;
+    let v = 188 + (n - 0.5) * 46 + (s - 0.5) * 30 + (grit - 0.03) * 255 * 0.5;
+    im.data[i * 4] = v + 2; im.data[i * 4 + 1] = v + 3; im.data[i * 4 + 2] = v + 6; im.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  // expansion joints and hairline cracks
+  g.strokeStyle = 'rgba(70,70,74,.55)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(60,60,64,.35)'; g.lineWidth = 1;
+  for (let k = 0; k < 4; k++) { let x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 14; j++) { x += (Math.random() - 0.5) * 30; y += (Math.random() - 0.3) * 22; g.lineTo(x, y); } g.stroke(); }
+  for (let k = 0; k < 18; k++) { g.fillStyle = `rgba(40,40,40,${0.03 + Math.random() * 0.05})`; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 6 + Math.random() * 30, 4 + Math.random() * 18, Math.random() * 3, 0, TAU); g.fill(); }
 }, true);
-const woodTex = canvasTex(256, 256, (g, w, h) => {
-  g.fillStyle = '#c9965f'; g.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 32) { g.fillStyle = y / 32 % 2 ? '#c08b55' : '#d2a26c'; g.fillRect(0, y, w, 30); g.fillStyle = 'rgba(60,30,0,.25)'; g.fillRect(0, y + 30, w, 2); }
-  for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(90,50,10,${Math.random() * 0.12})`; g.fillRect(Math.random() * w, Math.random() * h, 12 + Math.random() * 30, 1); }
+concreteTex.anisotropy = 8;
+const concreteNrm = normalFromHeight(concreteHF, TEXN, 6);
+const woodHF = new Float32Array(TEXN * TEXN);
+const woodTex = canvasTex(TEXN, TEXN, (g, w, h) => {
+  const im = g.createImageData(w, h), grain = fbmField(w, 5, 777), plank = w / 8;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, row = Math.floor(y / plank), yy = y % plank;
+    const ring = Math.sin((x / w * 40 + grain[i] * 9 + row * 3.7)) * 0.5 + 0.5;
+    const seam = yy < 2 ? 0.55 : 1, tone = [1, 0.94, 1.04, 0.97, 1.02, 0.92, 1.0, 0.96][row % 8];
+    const r = (190 + ring * 28 - grain[i] * 30) * tone * seam, gg = (140 + ring * 22 - grain[i] * 26) * tone * seam, b = (88 + ring * 14 - grain[i] * 20) * tone * seam;
+    im.data[i * 4] = r; im.data[i * 4 + 1] = gg; im.data[i * 4 + 2] = b; im.data[i * 4 + 3] = 255;
+    woodHF[i] = (yy < 2 ? 0 : 1) * 0.8 + ring * 0.15 + grain[i] * 0.05;
+  }
+  g.putImageData(im, 0, 0);
+  for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(40,30,25,.5)'; const row = Math.floor(Math.random() * 8); g.beginPath(); g.arc((Math.random() < .5 ? 0.06 : 0.94) * w, row * plank + plank / 2, 2.2, 0, TAU); g.fill(); }   // screws
 }, true);
+woodTex.anisotropy = 8;
+const woodNrm = normalFromHeight(woodHF, TEXN, 4);
 const boxTex = canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = '#13a89e'; g.fillRect(0, 0, w, h);
   for (let y = 0; y < h; y += 32) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(0, y, w, 16); }
@@ -204,7 +282,8 @@ const wallTex = canvasTex(1024, 256, (g, w, h) => {
 /* ================= world layout: "Tuty Peak" =================
    top: snowy plateau with a wooden deck (h 12) · middle: downhill road with side banks,
    stairs + handrails and a big kicker gap · bottom: skatepark with a big quarter pipe and a mini ramp */
-const XB = 23, ZMIN = -60, ZMAX = 60;          // rideable bounds
+let XB = 23, ZMIN = -60, ZMAX = 60;            // rideable bounds (the city map widens them)
+let MAPID = 'peak';
 const RUN_A = -30, RUN_B = 20;                 // downhill zone
 const PROFILE = [[-80, 12], [-30, 12], [-20, 9.5], [-14, 9.5], [-11.5, 8], [0, 5], [6, 5], [20, 0], [80, 0]];
 const STAIRS = { z0: -14, z1: -11.5, n: 5, top: 9.5, bot: 8, w: 9 };
@@ -222,7 +301,8 @@ function baseH(x, z) {
   if (z > STAIRS.z0 && z < STAIRS.z1 && Math.abs(x) < STAIRS.w) return stairH(z);
   return profile(z) + bankH(x, z);
 }
-const xLimit = z => bankF(z) > 0.5 ? 16 : XB;
+const xLimitPeak = z => bankF(z) > 0.5 ? 16 : XB;
+let xLimit = xLimitPeak;
 
 // quarter pipes: { dir (+1 rises toward +z), z0 (foot), r (radius = height), x0..x1, b (base) }
 const QPS = [
@@ -293,7 +373,7 @@ function bowlH(x, z) {
   const r = Math.hypot(x - BOWL.x, z - BOWL.z); if (r >= BOWL.R) return null;
   const u = Math.max(0, (r - BOWL.rb) / (BOWL.R - BOWL.rb)); return -BOWL.D + BOWL.D * u * u;
 }
-function H(x, z) {
+function Hpeak(x, z) {
   let h = baseH(x, z); const bw = bowlH(x, z); if (bw !== null) h = bw;
   let v;   // features return 0 where they are absent: only count them where they exist
   for (const q of QPS) if ((v = qpH(q, x, z))) h = Math.max(h, v);
@@ -302,6 +382,7 @@ function H(x, z) {
   for (const l of LEDGES) if ((v = ledgeH(l, x, z))) h = Math.max(h, v);
   return h;
 }
+let H = Hpeak;          // ground height; the city map swaps in its own (layered) version
 function qpAt(x, z) {
   for (const q of QPS) { if (x < q.x0 || x > q.x1) continue; const d = (z - q.z0) * q.dir; if (d > 0 && d < q.r + 1.2) return q; }
   return null;
@@ -331,7 +412,7 @@ function gridMesh(fn, x0, x1, z0, z1, res, material, uvMode, keepFlat) {
   g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; scene.add(m); return m;
 }
-const matRamp = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.75, side: THREE.DoubleSide });
+const matRamp = new THREE.MeshStandardMaterial({ map: woodTex, normalMap: woodNrm, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.7, side: THREE.DoubleSide });
 const matBox = new THREE.MeshStandardMaterial({ map: boxTex, roughness: 0.75, side: THREE.DoubleSide });
 const matSteel = new THREE.MeshStandardMaterial({ color: 0xd8dde3, metalness: 0.85, roughness: 0.28 });
 const matYellow = new THREE.MeshStandardMaterial({ color: 0xffc83d, metalness: 0.3, roughness: 0.4 });
@@ -339,6 +420,7 @@ const matWoodDark = new THREE.MeshStandardMaterial({ color: 0x7a4f2c, roughness:
 const matSnow = new THREE.MeshStandardMaterial({ color: 0xf6fbff, roughness: 0.95 });
 const matConcreteW = new THREE.MeshStandardMaterial({ color: 0xbfc4c8, roughness: 0.9 });
 
+const PEAK_W0 = scene.children.length;   // everything added from here to the letters belongs to the mountain map
 // terrain: one big mesh, coloured by zone (asphalt road, concrete banks, snow beyond, wooden deck on top)
 {
   const x0 = -46, x1 = 46, z0 = -78, z1 = 78, res = 0.5;
@@ -349,7 +431,7 @@ const matConcreteW = new THREE.MeshStandardMaterial({ color: 0xbfc4c8, roughness
     const out = Math.max(0, Math.abs(x) - (bankF(z) > 0.5 ? 17 : 24), z - ZMAX - 2, ZMIN - 2 - z);
     return h + Math.min(14, out * out * 0.05) * (0.7 + 0.3 * Math.sin(x * 0.3 + z * 0.17));   // snowy hills outside
   };
-  const m = gridMesh(terrainH, x0, x1, z0, z1, res, new THREE.MeshStandardMaterial({ map: concreteTex, vertexColors: true, roughness: 0.95 }),
+  const m = gridMesh(terrainH, x0, x1, z0, z1, res, new THREE.MeshStandardMaterial({ map: concreteTex, normalMap: concreteNrm, normalScale: new THREE.Vector2(0.5, 0.5), vertexColors: true, roughness: 0.92 }),
     (x, z) => [x * 0.25, z * 0.25], true);
   const pos = m.geometry.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
@@ -442,7 +524,7 @@ fence(23.8, 33, 23.8, 47); fence(-23.8, 54, -23.8, ZMAX); fence(23.8, 54, 23.8, 
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, w.len), matSteel); cap.position.set(m.position.x, w.base + w.h, m.position.z); scene.add(cap);
   } }
 // the bowl: smooth concrete dish with steel coping
-{ const B = BOWL, mat = new THREE.MeshStandardMaterial({ map: concreteTex, color: 0xc9ccd0, roughness: 0.85, side: THREE.DoubleSide });
+{ const B = BOWL, mat = new THREE.MeshStandardMaterial({ map: concreteTex, normalMap: concreteNrm, normalScale: new THREE.Vector2(0.5, 0.5), color: 0xc9ccd0, roughness: 0.8, side: THREE.DoubleSide });
   const g = new THREE.BufferGeometry(), pos = [], uv = [], idx = [], NR = 28, NA = 72;
   for (let i = 0; i <= NR; i++) for (let j = 0; j <= NA; j++) {
     const r = B.R * i / NR, a = TAU * j / NA, x = B.x + Math.cos(a) * r, z = B.z + Math.sin(a) * r;
@@ -508,6 +590,8 @@ for (let i = 0; i < 18; i++) {
   cap.position.set(mtn.position.x, h - 6 - h * 0.16 + 0.5, mtn.position.z); cap.scale.setScalar((35 + 0) / 35 * 1); scene.add(cap);
 }
 
+const PEAK_OBJS = scene.children.slice(PEAK_W0);
+
 /* ================= letters ================= */
 const LETTERS = [
   { ch: 'S', p: [-9, 12 + 2.2, -42] },              // plateau kicker
@@ -557,11 +641,22 @@ function makeBoard() {
 }
 const DECK_TOP = 0.103;
 const playerG = new THREE.Group(); playerG.rotation.order = 'YXZ'; scene.add(playerG);
+const _upT = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _X = new THREE.Vector3(1, 0, 0), _qAlign = new THREE.Quaternion(), _qHead = new THREE.Quaternion(), _eHead = new THREE.Euler(0, 0, 0, 'YXZ');
 const flipG = new THREE.Group(); flipG.position.y = 0.95; playerG.add(flipG);
 const flipIn = new THREE.Group(); flipIn.position.y = -0.95; flipG.add(flipIn);
 const boardPivot = new THREE.Group(); boardPivot.position.y = 0.09; boardPivot.rotation.order = 'YZX'; flipIn.add(boardPivot);
 const board = makeBoard(); board.position.y = -0.09; boardPivot.add(board);
 const riderG = new THREE.Group(); riderG.position.y = DECK_TOP; flipIn.add(riderG);
+// NEON RIDERS board (Blender model): replaces the simple box board once it has loaded
+const IS_LOCAL = /^(localhost|127\.0\.0\.1)$|github\.io$|web\.app$|firebaseapp\.com$/.test(location.hostname);   // hosts that serve the .glb files next to index.html
+const boardWheels = [];
+new GLTFLoader().load(IS_LOCAL ? 'neonboard.glb' : '/_blob/NEONBOARD_BLOB', gltf => {
+  const nb = gltf.scene; nb.rotation.y = Math.PI / 2;            // model length is along X, the game board along Z
+  nb.traverse(o => { if (o.isMesh) { o.castShadow = true; } if (/^Wheel_[FB][LR]$/.test(o.name)) boardWheels.push(o); });
+  const simple = new THREE.Group(); while (board.children.length) simple.add(board.children[0]);
+  board.add(simple, nb); board.userData.simple = simple; board.userData.neon = nb;
+  nb.visible = MAPID === 'neo'; simple.visible = !nb.visible;            // neon board only in the NEO 2099 city
+}, undefined, err => console.warn('neon board failed, keeping the simple board', err));
 
 /* ================= character ================= */
 let model = null, mixer = null, actions = {}, current = null;
@@ -572,20 +667,220 @@ function play(name, fade = 0.18) {
   if (current && actions[current]) actions[current].crossFadeTo(next, fade, false);
   current = name;
 }
-const MODEL_URL = /^(localhost|127\.0\.0\.1)$|github\.io$|web\.app$|firebaseapp\.com$/.test(location.hostname) ? 'tuty_skate.glb' : '/_blob/9c7d9b372113b7a40fcfa15378e561ec';
+/* ===== procedural rider: a real skate stance built in code every frame =====
+   feet locked to the bolts (two-bone IK), hips/spine/head/arms posed from the rest pose,
+   crouch spring for wind-up -> pop -> tuck -> catch -> absorb, procedural push stroke, arms for balance */
+let camShake = 0;
+const CAMDIP = { y: 0, v: 0 };          // camera's soft spring dip on landings (no random shake)
+/* ===== dust: soft puffs from the wheels on landings, powerslides and brakes ===== */
+const DUST = (() => {
+  const N = 320, geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), al = new Float32Array(N), sz = new Float32Array(N);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('alpha', new THREE.BufferAttribute(al, 1)); geo.setAttribute('size', new THREE.BufferAttribute(sz, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { color: { value: new THREE.Color(0xd8dde8) }, scale: { value: 600 } },
+    vertexShader: 'attribute float alpha; attribute float size; varying float vA; uniform float scale; void main(){ vA = alpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = size * scale / max(0.1, -mv.z); }',
+    fragmentShader: 'uniform vec3 color; varying float vA; void main(){ vec2 c = gl_PointCoord - 0.5; float d = dot(c, c) * 4.0; if (d > 1.0) discard; float f = 1.0 - d; gl_FragColor = vec4(color, vA * f * f); }',
+  });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 5; scene.add(pts);
+  const vel = new Float32Array(N * 3), life = new Float32Array(N), max = new Float32Array(N); let head = 0;
+  return {
+    mat,
+    emit(x, y, z, n, spd, up) {
+      for (let i = 0; i < n; i++) {
+        const k = head; head = (head + 1) % N; const a = Math.random() * Math.PI * 2, s = spd * (0.35 + Math.random() * 0.65);
+        pos[k * 3] = x + (Math.random() - 0.5) * 0.3; pos[k * 3 + 1] = y + 0.04; pos[k * 3 + 2] = z + (Math.random() - 0.5) * 0.3;
+        vel[k * 3] = Math.cos(a) * s; vel[k * 3 + 1] = up * (0.3 + Math.random() * 0.7); vel[k * 3 + 2] = Math.sin(a) * s;
+        max[k] = life[k] = 0.5 + Math.random() * 0.7; sz[k] = 0.1 + Math.random() * 0.12;
+      }
+    },
+    update(dt) {
+      mat.uniforms.scale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+      for (let k = 0; k < N; k++) {
+        if (life[k] <= 0) { al[k] = 0; continue; }
+        life[k] -= dt; const d = Math.exp(-dt * 3.2);
+        vel[k * 3] *= d; vel[k * 3 + 1] = vel[k * 3 + 1] * d - 0.5 * dt; vel[k * 3 + 2] *= d;
+        pos[k * 3] += vel[k * 3] * dt; pos[k * 3 + 1] += vel[k * 3 + 1] * dt; pos[k * 3 + 2] += vel[k * 3 + 2] * dt;
+        al[k] = Math.max(0, life[k] / max[k]) * 0.32; sz[k] += dt * 0.55;
+      }
+      geo.attributes.position.needsUpdate = true; geo.attributes.alpha.needsUpdate = true; geo.attributes.size.needsUpdate = true;
+    },
+  };
+})();
+const CAM = { d: 4.2, h: 1.4, side: 0, ly: 0.8, ahead: 0, sideSign: 1 };
+const RIG = { ok: false, bones: {}, rest: {}, c: 0, cv: 0, lean: 0, look: 0, arms: 0 };
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _qm = new THREE.Quaternion();
+const _e = new THREE.Euler(), _m4 = new THREE.Matrix4();
+const BOARD_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'upper_armL', 'forearmL', 'handL', 'upper_armR', 'forearmR', 'handR'];
+function rigInit(m) {
+  const B = RIG.bones; m.traverse(o => { if (o.isBone) B[o.name] = o; });
+  RIG.ok = BOARD_BONES.every(n => B[n]);
+  if (!RIG.ok) return;
+  // rest pose relative to the model: world = modelQ * rel
+  m.updateMatrixWorld(true); m.getWorldQuaternion(_qm); const inv = _qm.clone().invert(), minv = m.matrixWorld.clone().invert();
+  for (const n of BOARD_BONES) RIG.rest[n] = { q: inv.clone().multiply(B[n].getWorldQuaternion(new THREE.Quaternion())), p: B[n].getWorldPosition(new THREE.Vector3()).applyMatrix4(minv) };
+  RIG.ankle = (RIG.rest.footL.p.y + RIG.rest.footR.p.y) / 2;                 // ankle height above the sole
+  RIG.thigh = RIG.rest.thighL.p.distanceTo(RIG.rest.shinL.p); RIG.shin = RIG.rest.shinL.p.distanceTo(RIG.rest.footL.p);
+}
+function setWorldQuat(bone, qWorld, w = 1) {
+  bone.parent.getWorldQuaternion(_q3); _q3.invert().multiply(qWorld);
+  if (w >= 1) bone.quaternion.copy(_q3); else bone.quaternion.slerp(_q3, w);
+  bone.updateMatrixWorld(true);
+}
+// pose a bone in model space: world = modelQ * R(model-space euler) * rest
+function poseBone(n, rx, ry, rz) {
+  _e.set(rx, ry, rz, 'YXZ'); _q1.setFromEuler(_e); _q2.copy(_qm).multiply(_q1).multiply(RIG.rest[n].q); setWorldQuat(RIG.bones[n], _q2);
+}
+function rotateBoneWorld(bone, from, to) { _q1.setFromUnitVectors(from, to); bone.getWorldQuaternion(_q2); setWorldQuat(bone, _q1.multiply(_q2)); }
+function chainIK(a, b, c, T, pole) {         // two-bone IK, a=root joint, b=middle, c=end; pole = world direction the middle joint bends toward
+  const B = RIG.bones, A = B[a].getWorldPosition(new THREE.Vector3()), K = B[b].getWorldPosition(new THREE.Vector3()), C = B[c].getWorldPosition(new THREE.Vector3());
+  const la = A.distanceTo(K), lb = K.distanceTo(C);
+  const AT = new THREE.Vector3().subVectors(T, A); let d = clamp(AT.length(), Math.abs(la - lb) + 1e-3, (la + lb) * 0.999); AT.normalize();
+  const pl = pole.clone().addScaledVector(AT, -pole.dot(AT)).normalize();
+  const kx = (la * la - lb * lb + d * d) / (2 * d);
+  const Kn = A.clone().addScaledVector(AT, kx).addScaledVector(pl, Math.sqrt(Math.max(0, la * la - kx * kx)));
+  rotateBoneWorld(B[a], K.clone().sub(A).normalize(), Kn.clone().sub(A).normalize());
+  const K2 = B[b].getWorldPosition(new THREE.Vector3()), C2 = B[c].getWorldPosition(new THREE.Vector3());
+  rotateBoneWorld(B[b], C2.sub(K2).normalize(), T.clone().sub(K2).normalize());
+}
+const toWorldM = v => model.localToWorld(v);
+// push stroke keys in board space: [phase, x (toe side is -x), y (D deck / G ground), z (nose +), foot yaw]
+const PUSHK = (D, G) => [
+  [0.00, 0.00, D, -0.23, 0.12], [0.10, -0.03, D + 0.10, -0.14, 0.5], [0.19, -0.21, D + 0.07, -0.02, 1.1],
+  [0.27, -0.27, G + 0.03, 0.06, 1.45], [0.33, -0.27, G, 0.04, 1.45], [0.66, -0.27, G, -0.52, 1.45],
+  [0.80, -0.22, D + 0.17, -0.44, 0.9], [0.93, -0.02, D + 0.09, -0.26, 0.25], [1.00, 0.00, D, -0.23, 0.12]];        // model space -> world
+function rigPose(dt) {
+  if (!RIG.ok || !model || window.__rigOff) return;
+  const mode = P.mode, B = RIG.bones, R = RIG.rest;
+  if (mode === 'walk' || mode === 'bail' || done) { RIG.c = RIG.cv = 0; return; }
+  playerG.updateMatrixWorld(true); model.getWorldQuaternion(_qm);
+  const air = mode === 'air';
+  const pushing = mode === 'ground' && current === 'Push' && actions.Push && actions.Push.isRunning();
+  // ---- crouch spring: 0 = tall riding stance, 1 = deep squat ----
+  const flickDown = mouseG.ph === 'down' || padG.ph === 'down' || keys.has('Space');
+  let tgt = 0.25, k = 90, damp = 13;
+  if (mode === 'ground') tgt = flickDown ? 1.0 : P.manual ? 0.3 : P.slide ? 0.75 : pushing ? 0.45 : 0.25 + Math.min(0.15, P.s * 0.012);
+  else if (air) {
+    const t = P.air;
+    if (t < 0.08 && !P.vert) { tgt = -0.2; k = 520; damp = 24; }            // explode: legs snap straight on the pop
+    else if (P.trick || P.grab > 0) { tgt = 1.1; k = 170; }                  // knees up, board turns under the feet
+    else if (P.vy > -2.0) { tgt = 0.9; k = 140; }                            // tuck at the top
+    else { tgt = 0.35; k = 75; }                                             // legs reach for the ground
+  } else if (mode === 'grind' || mode === 'wall') tgt = 0.6;
+  // ---- carve: which edge the weight is on. Centripetal direction of the turn, in model space (+Z = toes) ----
+  { const aw = mode === 'ground' ? P.s * (P.turnW || 0) / G : 0;
+    const cw = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw)).multiplyScalar(aw).applyQuaternion(_q1.copy(_qm).invert());
+    RIG.az = (RIG.az || 0) + (clamp(cw.z, -0.85, 0.85) - (RIG.az || 0)) * Math.min(1, dt * 6); }
+  const az = RIG.az;                                         // + toe-side carve, - heel-side carve
+  if (mode === 'ground') tgt += Math.abs(az) * 0.35;         // sink into a hard carve
+  RIG.cv += (k * (tgt - RIG.c) - damp * RIG.cv) * dt; RIG.c = clamp(RIG.c + RIG.cv * dt, -0.3, 1.35);
+  const c = RIG.c, cp = Math.max(0, c);
+  // turning lean and where the head looks
+  const turn = clamp((P.visYaw - (RIG.lastYaw ?? P.visYaw)) / Math.max(dt, 1e-3), -3, 3); RIG.lastYaw = P.visYaw;
+  RIG.lean += (turn * (P.fakie ? -1 : 1) - RIG.lean) * Math.min(1, dt * 6);
+  // arms: a balance spring kicked by pops / landings and by changes of edge
+  { const daz = (az - (RIG.lastAz ?? az)) / Math.max(dt, 1e-3); RIG.lastAz = az;
+    RIG.armV = (RIG.armV || 0) + (-60 * (RIG.armY || 0) - 7 * RIG.armV - daz * 0.6) * dt;
+    RIG.armY = clamp((RIG.armY || 0) + RIG.armV * dt, -0.25, 0.35); }
+  // the deck tips on its trucks toward the inside of the carve (toe edge = -X goes down for +Z rotation)
+  if (mode === 'ground' && !P.manual) { boardPivot.rotation.z += clamp(az * 0.3, -0.15, 0.15); }
+  // rolling over concrete: a fine buzz through the legs that grows with speed
+  const buzz = mode === 'ground' ? Math.sin(performance.now() * 0.047) * Math.sin(performance.now() * 0.031) * Math.min(1, P.s / 10) * 0.006 : 0;
+  // ---- ollie board: tail snaps (nose up), front foot levels it ----
+  if (air && !P.trick && !P.bflip && P.grab <= 0 && !P.vert) {
+    const t = P.air, s = t < 0.06 ? t / 0.06 : Math.max(0, 1 - (t - 0.06) / 0.24), ang = -0.55 * s * s * (3 - 2 * s);
+    boardPivot.rotation.x += ang; boardPivot.position.y += Math.sin(-ang) * 0.27;
+  }
+  const lift = air ? cp * 0.3 : 0;                    // in the air the board comes up to the body
+  boardPivot.position.y += lift; boardPivot.updateMatrixWorld(true);
+  // ---- hips ----
+  const fakie = P.fakie ? -1 : 1;
+  const hipsY = R.hips.p.y - 0.07 - c * 0.3 + lift * 0.8 + buzz;
+  // weight shift: hips move over the edge you carve on (toes +Z / heels -Z) and a bit toward the front foot on a pop
+  const wz = az * 0.13, wx = air && P.air < 0.25 && !P.vert ? 0.03 : 0;
+  const hp = toWorldM(new THREE.Vector3(R.hips.p.x - cp * 0.04 + wx, hipsY, R.hips.p.z - cp * 0.06 + wz));
+  B.hips.position.copy(B.hips.parent.worldToLocal(hp)); B.hips.updateMatrixWorld(true);
+  // model space: character faces +Z, travel (nose) is +X, up +Y. Positive X-rotation bends toward the toes:
+  // toe-side carve = lean over the toes, heel-side carve = sit back over the heels
+  const bendA = az * 0.7;
+  poseBone('hips', cp * 0.35 + bendA * 0.4, 0.25 * fakie, RIG.lean * 0.12);
+  poseBone('spine', cp * 0.3 + 0.05 + bendA * 0.35, 0.3 * fakie, RIG.lean * 0.1);
+  poseBone('chest', cp * 0.22 + 0.06 + bendA * 0.25, 0.45 * fakie + az * 0.15 * fakie, RIG.lean * 0.08);
+  poseBone('neck', -cp * 0.2 - bendA * 0.3, 0.75 * fakie, 0);
+  // head: keeps the eyes level, looks into the turn, and in the air looks down to spot the landing
+  const spot = air && P.vy < 0 && !P.vert ? clamp(-P.vy * 0.04, 0, 0.35) : 0;
+  poseBone('head', -cp * 0.25 - 0.05 - bendA * 0.35 + spot, 1.2 * fakie + clamp(RIG.lean * 0.15, -0.3, 0.3), 0);
+  // ---- feet: front foot over the front bolts, back foot on the tail ----
+  const ft = (frontish, sideX) => new THREE.Vector3(sideX, RIG.ankle + 0.0125, frontish);
+  const tFront = ft(0.17, 0.01), tBack = ft(-0.23, -0.0);
+  const kneePole = new THREE.Vector3(0, 0, 1).applyQuaternion(_qm);
+  // ollie: the front foot drags up the grip toward the nose while the tail snaps, levelling the board
+  if (air && !P.trick && !P.vert && P.air < 0.32) tFront.z += 0.1 * Math.sin(P.air / 0.32 * Math.PI);
+  for (const [s, local] of [['L', tFront], ['R', tBack]]) {
+    let T;
+    if (P.trick) {
+      // feet drive the board: flick (front foot kicks off its edge, back foot pops / scoops the tail),
+      // knees pull up while it turns underneath, then both feet come back down and catch it on the bolts
+      const TK = TRICKS[P.trick.kind], kk = clamp(P.trick.t / P.trick.dur, 0, 1), multi = (P.trick.n || 1) > 1 || flipHeld();
+      const flick = kk < 0.32 ? Math.sin(kk / 0.32 * Math.PI) : 0;
+      const tuck = clamp((kk - 0.08) / 0.22, 0, 1) * (multi ? 1 : 1 - clamp((kk - 0.7) / 0.2, 0, 1));
+      const catchW = multi ? 0 : clamp((kk - 0.74) / 0.2, 0, 1);
+      const off = new THREE.Vector3();
+      if (s === 'L') {          // kickflip: off the toe-side front corner; heelflip: heel pushes forward off the nose
+        const fx = TK.z > 0 ? -0.2 : TK.z < 0 ? -0.07 : TK.x ? 0 : 0.02, fz = TK.z ? 0.16 : 0.05;
+        off.set(fx * flick, 0.05 * flick + 0.15 * tuck, fz * flick);
+      } else {                  // back foot: pop, scoop toward the heels (BS shove) or the toes (FS shove)
+        const sx = TK.y > 0 ? 0.13 : TK.y < 0 ? -0.13 : 0, sz = TK.x ? -0.12 : -0.05;
+        off.set(sx * flick, 0.02 * flick + 0.13 * tuck, sz * flick);
+      }
+      const hover = local.clone().add(off); riderG.localToWorld(hover);
+      T = catchW > 0 ? hover.lerp(boardPivot.localToWorld(local.clone()), catchW * catchW * (3 - 2 * catchW)) : hover;
+    }
+    else if (s === 'R' && pushing) {          // push stroke: lift off the tail, step out past the toe edge, plant, sweep back, lift high, back over the tail
+      const p = clamp(actions.Push.time / actions.Push.getClip().duration, 0, 1), D = RIG.ankle + 0.0125, G = RIG.ankle - 0.09 + 0.004;
+      const K = PUSHK(D, G); let i = 1; while (i < K.length - 1 && K[i][0] < p) i++;
+      const a = K[i - 1], b = K[i], u = clamp((p - a[0]) / (b[0] - a[0]), 0, 1), e = u * u * (3 - 2 * u);
+      T = boardPivot.localToWorld(new THREE.Vector3(a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e, a[3] + (b[3] - a[3]) * e));
+      RIG.pushYaw = a[4] + (b[4] - a[4]) * e;
+    } else T = boardPivot.localToWorld(local.clone());
+    const pole = kneePole.clone().add(new THREE.Vector3(s === 'L' ? 0.4 : -0.4, 0, 0).applyQuaternion(_qm));
+    chainIK('thigh' + s, 'shin' + s, 'foot' + s, T, pole);
+    if (!P.trick) {          // sole flat on the grip (or the ground while pushing), toes turned toward the nose
+      const yaw = s === 'R' && pushing ? RIG.pushYaw : s === 'L' && pushing ? 0.85 : s === 'L' ? 0.3 : 0.12;
+      boardPivot.getWorldQuaternion(_q2); riderG.getWorldQuaternion(_q1); _q2.multiply(_q1.invert()).multiply(_qm);
+      _q1.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw * fakie); _q2.multiply(_q1).multiply(R['foot' + s].q);
+      setWorldQuat(B['foot' + s], _q2);
+    }
+  }
+  // ---- arms: balance. front arm toward the nose, back arm toward the tail ----
+  if (!(air && P.grab > 0)) {
+    const hm = R.hips.p, spread = air ? 0.55 : 0.36 + cp * 0.06 + Math.abs(az) * 0.12, high = (air ? 0.35 + cp * 0.1 : 0.02 + cp * 0.12) + (RIG.armY || 0);
+    // slow breathing sway when cruising, arms counter the carve (lean on the toes -> arms back over the heels)
+    const sway = Math.sin(performance.now() / 600) * 0.03 * (air ? 0.3 : 1), cz = -az * 0.16, tip = az * 0.08;
+    const hands = { L: new THREE.Vector3(hm.x + spread, hipsY + high + sway + tip, hm.z + 0.12 + cp * 0.18 + cz + wz),
+                    R: new THREE.Vector3(hm.x - spread, hipsY + high - 0.06 - sway - tip, hm.z + 0.02 + cp * 0.1 + cz + wz) };
+    const elbowPole = new THREE.Vector3(0, -0.6, -1).applyQuaternion(_qm);
+    for (const s of ['L', 'R']) { chainIK('upper_arm' + s, 'forearm' + s, 'hand' + s, toWorldM(hands[s]), elbowPole); }
+  }
+}
+const MODEL_URL = IS_LOCAL ? 'tuty_skate.glb' : '/_blob/9c7d9b372113b7a40fcfa15378e561ec';
 new GLTFLoader().load(MODEL_URL, gltf => {
   model = gltf.scene; model.rotation.y = -Math.PI / 2;   // stand sideways on the board, left foot forward
   model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-  riderG.add(model);
+  riderG.add(model); rigInit(model);
   mixer = new THREE.AnimationMixer(model);
-  for (const c of gltf.animations) actions[c.name] = mixer.clipAction(c);
+  const clips = {}; for (const c of gltf.animations) clips[c.name] = c;
+  // Mixamo has no grab / grind / manual / slide moves: reuse the closest pose under the game's names
+  const alias = { Grab: 'Crouch', Grind: 'Balance', Manual: 'Ride', Slide: 'Crouch', Bail: 'Bail' };
+  for (const [n, src] of Object.entries(alias)) if (!clips[n] && clips[src]) { const c = clips[src].clone(); c.name = n; clips[n] = c; }
+  for (const c of Object.values(clips)) actions[c.name] = mixer.clipAction(c);
   for (const n of ['Push', 'Ollie', 'Land']) if (actions[n]) { actions[n].setLoop(THREE.LoopOnce); actions[n].clampWhenFinished = true; }
   play('Ride', 0);
-  $('loadbar').style.width = '100%'; $('loadtxt').textContent = 'תותי על הקרש!'; $('go').disabled = false; $('go').focus();
+  $('loadbar').style.width = '100%'; $('loadtxt').textContent = 'תותי על הקרש!'; modelReady = true; updateGo(); $('go').focus();
 }, e => {
   const mb = x => (x / 1048576).toFixed(1);
   if (e.total) { $('loadbar').style.width = (e.loaded / e.total * 100) + '%'; $('loadtxt').textContent = `מכין את הקרש… ${mb(e.loaded)} מתוך ${mb(e.total)} MB`; }
-}, err => { $('loadtxt').textContent = 'לא הצלחתי לטעון את תותי. נסו לרענן את הדף.'; console.error(err); });
+}, err => { $('loadtxt').textContent = 'לא הצלחתי לטעון את תותי. נסו לרענן את הדף.'; console.error(err); if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { modelReady = true; updateGo(); } });
 
 /* ================= sound ================= */
 let ac = null, rollGain = null, grindGain = null;
@@ -636,7 +931,9 @@ st.addEventListener('pointerup', stickEnd); st.addEventListener('pointercancel',
   gb.addEventListener('pointerdown', on(true)); gb.addEventListener('pointerup', on(false)); gb.addEventListener('pointercancel', on(false)); gb.addEventListener('pointerleave', on(false)); }
 for (const id of ['bflip', 'bshuv']) { const b = $(id); b.addEventListener('pointerdown', () => touchFlipHeld = true); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => touchFlipHeld = false); }
 for (const [id, code] of [['bwalk', 'KeyF'], ['bollie', 'Space'], ['bflip', 'KeyJ'], ['bshuv', 'KeyL'], ['bsalto', 'KeyQ'], ['bspawn', 'KeyR']])
-  $(id).addEventListener('pointerdown', e => { e.preventDefault(); pressed.add(code); });
+  $(id).addEventListener('pointerdown', e => { e.preventDefault(); pressed.add(code); if (code === 'Space') keys.add('Space'); });
+// the ollie button loads while held and pops on release, like the Space key
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('bollie').addEventListener(ev, () => keys.delete('Space'));
 
 /* ===== flick gestures (mouse / finger / right stick) =====
    down→up ollie · down→up-right kickflip · down→up-left heelflip · down→side (release) shove-it
@@ -801,20 +1098,42 @@ function bank() {
 function lose(msg) { combo = { list: [], base: 0 }; drawCombo(); pop(msg, true); }
 
 function reset() {
-  Object.assign(P, { x: 0, y: 0, z: -48, yaw: 0, s: 0, fakie: false, mode: 'ground', vx: 0, vy: 0, vz: 0, bodyYaw: 0, visYaw: 0, spin: 0, air: 0, vert: null, trick: null, grind: null, bail: 0, pushCd: 0, pitch: 0, bflip: null, grab: 0, manual: false, slide: false, wall: null, sroll: 0 });
-  P.y = H(P.x, P.z);
+  const sp0 = MAPID === 'neo' ? NEO.spawns[0] : { x: 0, z: -48, yaw: 0, y: 0 };
+  Object.assign(P, { x: sp0.x, y: sp0.y || 0, z: sp0.z, yaw: sp0.yaw, s: 0, fakie: false, mode: 'ground', vx: 0, vy: 0, vz: 0, bodyYaw: 0, visYaw: 0, spin: 0, air: 0, vert: null, trick: null, grind: null, bail: 0, pushCd: 0, pitch: 0, bflip: null, grab: 0, manual: false, slide: false, wall: null, sroll: 0, perch: null, glue: 0, fromEdge: false });
+  P.y = H(P.x, P.z); P.visYaw = P.bodyYaw = sp0.yaw;
+  if (typeof camYaw !== 'undefined') camYaw = sp0.yaw;
 }
 let camYaw = 0;
 reset();
 
 function start() {
   initAudio(); if (ac && ac.state === 'suspended') ac.resume();
-  reset(); score = 0; timeLeft = 180; done = false; running = true; got.clear();
+  if (MAPID !== chosenMap) setMap(chosenMap);
+  reset(); camPos.set(P.x - Math.sin(P.yaw) * 4.4, P.y + 1.5, P.z - Math.cos(P.yaw) * 4.4); score = 0; timeLeft = 180; done = false; running = true; got.clear();
   letterObjs.forEach(o => o.visible = true); document.querySelectorAll('#letters b').forEach(b => b.classList.remove('on'));
   combo = { list: [], base: 0 }; drawCombo(); $('score').textContent = '0';
   $('start').hidden = true; $('end').hidden = true; play('Ride');
 }
 $('go').addEventListener('click', start); $('again').addEventListener('click', start);
+let chosenMap = 'neo', modelReady = false;
+function updateGo() { $('go').disabled = !(modelReady && (chosenMap === 'peak' || NEO.state === 'ready')); }
+document.querySelectorAll('#maps .mapb').forEach(b => b.addEventListener('click', () => {
+  chosenMap = b.dataset.map;
+  document.querySelectorAll('#maps .mapb').forEach(x => x.classList.toggle('on', x === b));
+  $('mapinfo').textContent = chosenMap === 'neo' ? 'עיר סייברפאנק בשנת 2099: מתחילים על גג, צוללים ברמפת ענק לבול עמוק, ממשיכים לרחוב ולפריסטייל. יש גם ספירלה סביב מגדל ומסילה מגג לגג.' : '';
+  if (chosenMap === 'neo') {
+    if (NEO.state === 'none') {
+      $('loadbar').style.width = '0%'; $('loadtxt').textContent = 'טוען את העיר…';
+      loadNeo(p => { $('loadbar').style.width = (p * 100) + '%'; $('loadtxt').textContent = `טוען את העיר… ${Math.round(p * 100)}%`; }).then(() => {
+        $('loadbar').style.width = '100%';
+        $('loadtxt').textContent = NEO.state === 'ready' ? 'העיר מוכנה!' : 'לא הצלחתי לטעון את העיר. נסו לרענן את הדף.';
+        if (NEO.state === 'ready' && chosenMap === 'neo') setMap('neo');
+        updateGo();
+      });
+    } else if (NEO.state === 'ready') setMap('neo');
+  } else setMap('peak');
+  updateGo();
+}));
 function finish() {
   running = false; done = true; if (P.mode !== 'bail') bank();
   P.s = 0; play('Dance', 0.4);
@@ -832,10 +1151,15 @@ const G = 16;
 const dirOf = yaw => [Math.sin(yaw), Math.cos(yaw)];
 function slopeBack(x, z, yaw) { const [dx, dz] = dirOf(yaw), e = 0.08; return (H(x, z) - H(x - dx * e, z - dz * e)) / e; }
 
-function ollie(fromGrind) {
+function ollie(fromGrind, str = 0.8) {
+  P.perch = null; P.pushQ = 0;
   const [dx, dz] = dirOf(P.yaw), t = fromGrind ? 0 : slopeBack(P.x, P.z, P.yaw), c = 1 / Math.sqrt(1 + t * t);
   if (P.fakie) P.pitch = -P.pitch;
-  P.mode = 'air'; P.vx = dx * P.s * c; P.vz = dz * P.s * c; P.vy = Math.max(0, P.s * t * c) + 6.0;
+  // pop: how deep you loaded (str 0..1) sets the height, a little more with speed; the board's own climb on a
+  // ramp (the take-off angle) is carried into the jump
+  const pop = 4.6 + 1.9 * clamp(str, 0, 1) + Math.min(0.6, Math.abs(P.s) * 0.04);
+  P.mode = 'air'; P.vx = dx * P.s * c; P.vz = dz * P.s * c; P.vy = Math.max(0, P.s * t * c) + pop;
+  RIG.armV = (RIG.armV || 0) + 1.6;
   P.bodyYaw = P.yaw + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.vert = null; P.trick = null; P.flipDone = 0; P.bflip = null; P.grab = 0; P.manual = false;
   P.y += 0.02; sPop(); playOnce('Ollie');
 }
@@ -898,6 +1222,10 @@ function stepWall(dt, ollieKey) {
     if (ollieKey) { sPop(); playOnce('Ollie'); addTrick('Wallie', 150); }
   }
 }
+function crash(dx, dz) {
+  if (P.s > 3) { P.x -= dx * 0.45; P.z -= dz * 0.45; P.y = Math.max(P.y, H(P.x, P.z)); P.s = 0; P.manual = false; bailNow('התנגשת!'); }
+  else { P.s = 0; }
+}
 function bailNow(msg) {
   LOG.push('bail ' + (msg || ''));
   rumble(1, 1, 400);
@@ -907,30 +1235,74 @@ function bailNow(msg) {
 
 function startManual() { P.manual = true; P.mT = 0; addTrick('Manual', 100); }
 function stepGround(dt, steer, push, brake) {
+  P.glue = Math.max(0, (P.glue || 0) - dt);
+  if (P.perch) {                       // board on the coping, tail hooked, waiting to drop in
+    P.perch.t += dt; P.s = 0;
+    if (push && P.perch.t > 0.3) { P.perch = null; P.glue = 1.0; P.s = 3.2; pop('Drop in!'); addTrick('Drop In', 150); }
+    else return;
+  }
   if (P.manual) {
     P.mT += dt; combo.base += 120 * dt; drawCombo();
     if (!manualHeld || P.s < 1.5 || P.mT > 6) { P.manual = false; if (P.mT > 6) pop('איבדת שיווי משקל'); bank(); }
     push = false;
   } else if (manualHeld && P.s > 2 && running) startManual();
-  { const tp = slopeBack(P.x, P.z, P.yaw); if (push && tp < -0.12 && P.s > 1 && (qpAt(P.x, P.z) || bankH(P.x, P.z) > 0.05)) { P.s += 7 * dt; if (!P.pumpT || P.pumpT < 0) pop('Pump!'); P.pumpT = 1.2; } P.pumpT = (P.pumpT || 0) - dt; }
+  { const tp = slopeBack(P.x, P.z, P.yaw); if (push && tp < -0.12 && P.s > 1 && (qpAt(P.x, P.z) || bankH(P.x, P.z) > 0.05 || MAPID === 'neo')) { P.s += 7 * dt; if (!P.pumpT || P.pumpT < 0) pop('Pump!'); P.pumpT = 1.2; } P.pumpT = (P.pumpT || 0) - dt; }
   const sliding = brake && P.s > 4.5 && !P.manual;
   if (sliding && !P.slide) pop('Powerslide!');
   P.slide = sliding;
   const t = slopeBack(P.x, P.z, P.yaw), c = 1 / Math.sqrt(1 + t * t), sn = t * c;
-  P.s -= G * sn * dt; P.s -= P.s * 0.1 * dt + 0.016 * P.s * Math.abs(P.s) * dt;
+  P.s -= G * sn * (MAPID === 'neo' && sn > 0.35 ? 0.45 : 1) * dt; P.s -= P.s * 0.1 * dt + 0.016 * P.s * Math.abs(P.s) * dt;
   if (brake) P.s = Math.max(0, P.s - 7 * dt);
   P.pushCd -= dt;
-  if (push && P.pushCd <= 0 && Math.abs(t) < 0.3 && P.s < 11) { P.s = Math.min(11.5, P.s + 2.4 + (P.s < 2 ? 1.2 : 0)); P.pushCd = 0.55; if (actions.Push) { if (current === 'Push') actions.Push.reset(); else play('Push', 0.1); } }
-  P.yaw += steer * 2.4 * dt * (P.s > 0.3 ? 1 : 0.6);
+  if (push && P.pushCd <= 0 && Math.abs(t) < 0.3 && P.s < 11) { P.pushQ = 2.4 + (P.s < 2 ? 1.2 : 0); P.pushT = -0.2; P.pushCd = 0.55; if (actions.Push) { if (current === 'Push') actions.Push.reset(); else play('Push', 0.1); } }
+  // the push adds speed only while the foot is planted on the ground (≈0.2–0.55 s into the stroke), not all at once
+  if (P.pushQ > 0) { P.pushT += dt; if (P.pushT > 0) { const a = Math.min(P.pushQ, 7.5 * dt); P.s = Math.min(11.5, P.s + a); P.pushQ -= a; } }
+  // steering: weight goes onto the edge gradually, and the faster you go the wider the carve (lateral grip ≈ 9 m/s²)
+  P.steerS = (P.steerS || 0) + (steer - (P.steerS || 0)) * Math.min(1, dt * 7);
+  { const v = Math.abs(P.s), wMax = v > 0.3 ? Math.min(2.6, 8.5 / Math.max(1, v)) + 0.4 : 1.5, w = P.steerS * wMax;
+    P.yaw += w * dt; P.turnW = w;
+    if (v > 2) P.s -= Math.abs(w) * v * 0.012 * dt; }                        // a hard carve scrubs a little speed
   if (P.s < 0) { if (Math.abs(t) > 0.04) { P.yaw += Math.PI; P.s = -P.s; P.fakie = !P.fakie; P.pitch = -P.pitch; } else P.s = 0; }
   const [dx, dz] = dirOf(P.yaw), hs = P.s * c;
   let nx = P.x + dx * hs * dt, nz = P.z + dz * hs * dt;
   const xl = xLimit(nz) - 0.3; if (Math.abs(nx) > xl) { nx = clamp(nx, -xl, xl); P.yaw = Math.atan2(-dx, dz); P.s *= 0.6; }
   if (nz < ZMIN + 0.3 || nz > ZMAX - 0.3) { nz = clamp(nz, ZMIN + 0.3, ZMAX - 0.3); P.yaw = Math.atan2(dx, -dz); P.s *= 0.6; }
   const nh = H(nx, nz);
-  if (nh - P.y > 0.25) { P.yaw += Math.PI; P.fakie = !P.fakie; P.s *= 0.3; pop('בום!', true); return; }
+  if (MAPID === 'neo' && P.s > 2 && nh < BLOCK) {   // city bowls / quarter pipes: a steep curved wall sends you up vert
+    const stepL = Math.hypot(nx - P.x, nz - P.z) || 1e-3, rise = nh - P.y;
+    if (rise / stepL > 2.2 && rise < 4) {
+      const back = (P.y - H(P.x - dx * 0.4, P.z - dz * 0.4)) / 0.4;
+      if (back > 0.45) {
+        if (P.fakie) P.pitch = -P.pitch;
+        const e = 0.3; let ux = H(P.x + e, P.z) - H(P.x - e, P.z), uz = H(P.x, P.z + e) - H(P.x, P.z - e);
+        let ul = Math.hypot(ux, uz); if (ul < 1e-3 || Math.abs(ux) > 50 || Math.abs(uz) > 50 || (ux * dx + uz * dz) / ul < 0.3) { ux = dx; uz = dz; ul = 1; }
+        ux /= ul; uz /= ul;
+        const tx = -uz, tz = ux, vt = (dx * tx + dz * tz) * P.s;
+        P.mode = 'air'; P.vert = { nx: ux, nz: uz }; P.vx = tx * vt * 0.15; P.vz = tz * vt * 0.15; P.vy = Math.min(14, P.s * 0.92 + 1.4);
+        P.bodyYaw = Math.atan2(ux, uz) + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.trick = null; P.y += 0.05;
+        return;
+      }
+    }
+  }
+  { // a wall, box or ledge side in front (not a curved transition): it stops you, at speed it throws you off
+    const stepL = Math.hypot(nx - P.x, nz - P.z) || 1e-3, ahead = H(P.x + dx * 0.35, P.z + dz * 0.35) - P.y;
+    if (nh - P.y > 0.25 || ((nh - P.y) / stepL > 1.8 && ahead > 0.15 && slopeBack(P.x, P.z, P.yaw) < 0.6)) {
+      // tilt of the surface the rider is on (sampled just behind, so the obstacle in front doesn't count)
+      const e = 0.15, bx = P.x - dx * 0.3, bz = P.z - dz * 0.3;
+      const gx = (H(bx + e, bz) - H(bx - e, bz)) / (2 * e), gz = (H(bx, bz + e) - H(bx, bz - e)) / (2 * e), gm = Math.hypot(gx, gz);
+      if (gm > 0.5 && gm < 40 && nh - P.y < 4 && P.s > 1.5) {    // already up a curved wall: it is the top of a transition, go vert
+        const ux = gx / gm, uz = gz / gm, tx = -uz, tz = ux, vt = (dx * tx + dz * tz) * P.s, vu = Math.max(0.3, dx * ux + dz * uz);
+        if (P.fakie) P.pitch = -P.pitch;
+        P.mode = 'air'; P.vert = { nx: ux, nz: uz }; P.vx = tx * vt * 0.15; P.vz = tz * vt * 0.15; P.vy = Math.min(14, P.s * vu * 0.92 + 1.0);
+        P.bodyYaw = Math.atan2(ux, uz) + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.trick = null; P.y += 0.05;
+        return;
+      }
+      if (gm >= 0.5 && gm < 40) { P.yaw += Math.PI; P.fakie = !P.fakie; P.s *= 0.5; return; }   // too slow to go up: roll back down
+      crash(dx, dz); return;
+    }
+  }
   { // bowl lip: launch straight up and come back in
-    const r = Math.hypot(nx - BOWL.x, nz - BOWL.z);
+    const r = MAPID === 'peak' ? Math.hypot(nx - BOWL.x, nz - BOWL.z) : 1e9;
     if (r > BOWL.R - 0.3 && r < BOWL.R + 0.05) {
       const ox = (nx - BOWL.x) / r, oz = (nz - BOWL.z) / r, vr = dx * ox + dz * oz;
       if (vr > 0.35 && P.s > 2) {
@@ -951,9 +1323,11 @@ function stepGround(dt, steer, push, brake) {
     P.bodyYaw = (q.dir > 0 ? 0 : Math.PI) + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.trick = null;
     return;
   }
-  if (nh < P.y + vyG * dt - 0.12) {
+  // over a lip / convex edge the ground drops away faster than gravity can pull you down: you fly, you are not glued
+  // to the surface (only a drop-in from the coping keeps the wheels on the wall for the first second)
+  if (nh < P.y + vyG * dt - 0.5 * G * dt * dt - (P.glue > 0 ? 0.6 : 0.006)) {
     if (P.fakie) P.pitch = -P.pitch;
-    P.mode = 'air'; P.vx = dx * hs; P.vz = dz * hs; P.vy = Math.max(0, vyG); P.x = nx; P.z = nz;
+    P.mode = 'air'; P.vx = dx * hs; P.vz = dz * hs; P.vy = vyG; P.x = nx; P.z = nz; P.fromEdge = true;
     P.bodyYaw = P.yaw + (P.fakie ? Math.PI : 0); P.spin = 0; P.air = 0; P.vert = null; P.trick = null;
     return;
   }
@@ -966,11 +1340,33 @@ function stepGround(dt, steer, push, brake) {
   }
 }
 
+function findDropIn() {             // a ramp / bowl wall going down right next to where you stand
+  const h0 = H(P.x, P.z); let best = null;
+  for (let k = 0; k < 32; k++) {
+    const a = k / 32 * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+    for (let r = 0.2; r <= 1.8; r += 0.1) {
+      const hA = H(P.x + dx * r, P.z + dz * r);
+      if (hA >= BLOCK || hA - h0 > 0.08) break;
+      if (h0 - hA > 0.08) {
+        const hB = H(P.x + dx * (r + 0.4), P.z + dz * (r + 0.4)), hC = H(P.x + dx * (r + 1.2), P.z + dz * (r + 1.2)), drop = h0 - hC;
+        if (drop > 0.8 && hC > HOLE + 1 && h0 - hB < drop * 0.85) {
+          const score = drop * 0.3 - r + Math.cos(wrap(a - P.yaw)) * 0.8;
+          if (!best || score > best.score) best = { score, a, x: P.x + dx * (r - 0.12), z: P.z + dz * (r - 0.12) };
+        }
+        break;
+      }
+    }
+  }
+  return best;
+}
 function toggleWalk() {
-  if (P.mode === 'walk') { P.mode = 'ground'; P.s = 0; P.fakie = false; P.pitch = 0; sLand(); pop('🛹 על הקרש'); return; }
+  if (P.mode === 'walk') {
+    const d = findDropIn();
+    if (d) { P.mode = 'ground'; P.x = d.x; P.z = d.z; P.y = H(P.x, P.z); P.yaw = P.visYaw = d.a; P.s = 0; P.fakie = false; P.pitch = 0; P.perch = { t: 0 }; sLand(); pop('🛹 ↑ = דרופ-אין'); return; }
+ P.mode = 'ground'; P.perch = null; P.s = 0; P.fakie = false; P.pitch = 0; sLand(); pop('🛹 על הקרש'); return; }
   if (P.mode !== 'ground') return;
   if (P.manual) { P.manual = false; bank(); } else bank();
-  P.mode = 'walk'; P.s = 0; P.slide = false; P.fakie = false; P.yaw = P.yaw; P.pitch = 0; pop('🚶 הולכים ברגל');
+  P.mode = 'walk'; P.perch = null; P.s = 0; P.slide = false; P.fakie = false; P.yaw = P.yaw; P.pitch = 0; pop('🚶 הולכים ברגל');
 }
 function stepWalk(dt, dX, dY, run) {
   // camera-relative: up = away from the camera
@@ -1041,6 +1437,7 @@ function stepAir(dt, steer) {
   if (P.mode === 'air' && tryGrind()) return;
   const nh = H(nx, nz);
   if (ny <= nh) {
+    if (nh - ny > 0.45 && !P.vert && Math.hypot(P.vx, P.vz) > 3) { const hv = Math.hypot(P.vx, P.vz); P.x -= P.vx / hv * 0.45; P.z -= P.vz / hv * 0.45; P.y = Math.max(ny, H(P.x, P.z)); P.vx = P.vz = 0; P.vy = Math.min(P.vy, 0); P.mode = 'ground'; P.s = 0; P.trick = null; P.bflip = null; bailNow('התנגשת!'); return; }
     if (nh - ny > 0.45 && !P.vert) { P.vx = -P.vx * 0.4; P.vz = -P.vz * 0.4; P.x -= P.vx * dt * 2; P.z -= P.vz * dt * 2; P.y = Math.max(ny, H(P.x, P.z)); if (P.y <= H(P.x, P.z)) land(); return; }
     P.y = nh; land();
   }
@@ -1062,6 +1459,13 @@ function flipDone() { addTrick(P.bflip.dir < 0 ? 'Backflip' : 'Frontflip', 1200)
 function endGrab() { if (P.grab > 0.25) { const tw = P.grab > 0.8, G2 = GRABS[P.grabType] || GRABS.indy; addTrick((tw ? 'Tweaked ' : '') + G2.n, 150 + Math.round(P.grab * 400) + (tw ? 200 : 0)); } P.grab = 0; }
 const LOG = [];
 function land() {
+  if (P.fromEdge && P.air < 0.25 && !P.trick && !P.bflip && !(P.grab > 0) && !P.vert) {
+    const hs = Math.hypot(P.vx, P.vz), t = slopeBack(P.x, P.z, P.yaw), c = 1 / Math.sqrt(1 + t * t);
+    P.s = hs + Math.max(0, -P.vy) * Math.max(0, -t * c) * 0.9; P.mode = 'ground'; P.fromEdge = false; P.spin = 0;
+    if (P.fakie) P.pitch = -P.pitch;
+    return;
+  }
+  P.fromEdge = false;
   rumble(0.35, 0.5, 90);
   LOG.push(`land vert=${!!P.vert} air=${P.air.toFixed(2)} vy=${P.vy.toFixed(1)} yaw=${P.bodyYaw.toFixed(2)}`); if (LOG.length > 40) LOG.shift();
   if (P.trick && P.trick.t / P.trick.dur < 0.82) { bailNow('הקרש לא הסתובב עד הסוף!'); return; }
@@ -1069,15 +1473,24 @@ function land() {
   if (P.bflip && P.bflip.t / P.bflip.dur < 0.86) { bailNow('לא סיימת את הסלטה!'); return; }
   if (P.bflip) flipDone();
   endGrab();
-  let travel, speed;
+  let travel, speed, impact = Math.max(0, -P.vy) * 0.45;
   if (P.vert) {
     travel = Math.atan2(P.vx * 0.3 - P.vert.nx, P.vz * 0.3 - P.vert.nz); speed = Math.abs(P.vy) * 0.95 + 0.5;
   } else {
-    const hs = Math.hypot(P.vx, P.vz);
-    travel = hs > 0.8 ? Math.atan2(P.vx, P.vz) : P.bodyYaw;
-    const t = slopeBack(P.x, P.z, travel), c = 1 / Math.sqrt(1 + t * t);
-    speed = hs + Math.max(0, -P.vy) * Math.max(0, -t * c) * 0.9;
+    // split the velocity on the surface you land on: the part along it is kept as rolling speed (landing on a
+    // down-slope keeps / gains momentum), the part into it is the impact the legs absorb; a hard flat landing scrubs speed
+    const e = 0.2, gx = (H(P.x + e, P.z) - H(P.x - e, P.z)) / (2 * e), gz = (H(P.x, P.z + e) - H(P.x, P.z - e)) / (2 * e);
+    const nrm = Math.abs(gx) < 12 && Math.abs(gz) < 12 ? new THREE.Vector3(-gx, 1, -gz).normalize() : new THREE.Vector3(0, 1, 0);
+    const v = new THREE.Vector3(P.vx, P.vy, P.vz), vn = v.dot(nrm), vt = v.clone().addScaledVector(nrm, -vn);
+    const hs = Math.hypot(vt.x, vt.z);
+    travel = hs > 0.8 ? Math.atan2(vt.x, vt.z) : P.bodyYaw;
+    speed = vt.length() * (1 - clamp((-vn - 6) * 0.025, 0, 0.3));
+    impact = Math.max(0, -vn);
   }
+  // the legs take the hit: knees fold by the impact, arms fly up, the camera dips, dust kicks up from the wheels
+  RIG.cv += 2.0 + Math.min(7, impact * 0.75); RIG.armV = (RIG.armV || 0) - Math.min(3, 0.4 + impact * 0.25);
+  CAMDIP.v -= Math.min(2.4, 0.3 + impact * 0.13);
+  DUST.emit(P.x, P.y, P.z, Math.round(5 + impact * 2.2), 0.9 + impact * 0.16, 0.5);
   const diff = Math.abs(wrap(P.bodyYaw - travel));
   if (diff > 0.9 && diff < Math.PI - 0.9) { bailNow('נחיתה עקומה!'); return; }
   P.fakie = diff >= Math.PI - 0.9;
@@ -1096,6 +1509,15 @@ function stepGrind(dt, ollieKey) {
   if (gr.type !== 'board' && dirName && GRIND_DIR[dirName] !== gr.type) { gr.type = GRIND_DIR[dirName]; addTrick(GRINDS_T[gr.type].n, 150); }
   P.s -= G * ((g.hb - g.ha) / g.len) * gr.sign * 0.8 * dt; P.x = g.a[0] + g.dx * gr.u; P.z = g.a[1] + g.dz * gr.u; P.y = gh(g, gr.u);
   if (ollieKey) { P.grind = null; ollie(true); return; }
+  if ((gr.u > 1 || gr.u < 0) && P.s >= 1) {           // chained rail: carry on onto the next piece
+    const nxt = gr.u > 1 ? g.next : g.prev;
+    if (nxt) {
+      gr.u = gr.u > 1 ? (gr.u - 1) * g.len / nxt.len : 1 + gr.u * g.len / nxt.len;
+      gr.g = nxt; P.yaw = Math.atan2(nxt.ux * gr.sign, nxt.uz * gr.sign);
+      P.x = nxt.a[0] + nxt.dx * gr.u; P.z = nxt.a[1] + nxt.dz * gr.u; P.y = gh(nxt, gr.u);
+      return;
+    }
+  }
   if (gr.u < 0 || gr.u > 1 || P.s < 1) {
     P.mode = 'air'; P.grind = null; const [dx, dz] = dirOf(P.yaw);
     P.vx = dx * P.s; P.vz = dz * P.s; P.vy = 1.2; P.air = 0; P.spin = 0; P.vert = null; P.trick = null;
@@ -1105,6 +1527,125 @@ function stepGrind(dt, ollieKey) {
 
 const SPAWNS = [{ x: 0, z: -48, yaw: 0, n: 'הפסגה' }, { x: 0, z: -19, yaw: 0, n: 'המדרגות' }, { x: 0, z: 1, yaw: 0, n: 'הקפיצה הגדולה' }, { x: 0, z: 25, yaw: 0, n: 'הפארק' }, { x: 17, z: 40, yaw: Math.PI, n: 'המיני רמפ' }];
 let spawnI = 0;
+
+/* ================= NEO 2099: the cyberpunk city skatepark (made in Blender) =================
+   city.glb = the look · height.bin.gz = every rideable surface, in layers (roofs, the spiral above the deck…)
+   meta.json = grid + all rails. Blender (x, y, up) → game (x, up, -y). */
+const PEAK = { QPS: [...QPS], GRINDS: [...GRINDS], WALLS: [...WALLS], SPAWNS: [...SPAWNS], letters: LETTERS.map(l => l.p.slice()) };
+const NEO = { state: 'none', group: null, grid: null, grinds: [], spawns: [], letters: [] };
+const BLOCK = 1000, HOLE = -60;
+function neoCell(i, j, ref) {          // standable surface height of one grid column for a rider at height ref
+  const g = NEO.grid; if (i < 0 || j < 0 || i >= g.nx || j >= g.nz) return BLOCK;
+  const k = j * g.nx + i, n = g.cnt[k]; let o = g.off[k] * 2;
+  for (let q = 0; q < n; q++, o += 2) {               // intervals are sorted top → down
+    const t = g.hv[o] / 100 - 10, b = g.hv[o + 1] === 0 ? -1e4 : g.hv[o + 1] / 100 - 10;
+    if (t <= ref + 4) return t;                       // the surface for this rider (a steep rise is handled by the physics)
+    if (b < ref + 1.5) return BLOCK;                  // a building / wall where the body is
+  }
+  return HOLE;
+}
+function HneoRef(x, z, ref) {
+  const g = NEO.grid, fx = (x - g.x0) / g.res, fz = (z - g.z0) / g.res, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const a = neoCell(i, j, ref), b = neoCell(i + 1, j, ref), c = neoCell(i, j + 1, ref), d = neoCell(i + 1, j + 1, ref);
+  if (a >= BLOCK || b >= BLOCK || c >= BLOCK || d >= BLOCK) return neoCell(Math.round(fx), Math.round(fz), ref);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+const Hneo = (x, z) => HneoRef(x, z, P.y);
+function neoSpawnY(x, z) {              // top-most surface with head room
+  const g = NEO.grid, i = Math.round((x - g.x0) / g.res), j = Math.round((z - g.z0) / g.res), k = j * g.nx + i, n = g.cnt[k];
+  let o = g.off[k] * 2, above = 1e9;
+  for (let q = 0; q < n; q++, o += 2) { const t = g.hv[o] / 100 - 10, b = g.hv[o + 1] === 0 ? -1e4 : g.hv[o + 1] / 100 - 10; if (above - t > 2.2) return t; above = b; }
+  return 0;
+}
+function windowTex() {
+  return canvasTex(256, 512, (g, w, h) => {
+    g.fillStyle = '#0b0d1c'; g.fillRect(0, 0, w, h);
+    const cols = ['#5ff4ff', '#ff4fd1', '#ffd36b', '#8a7bff', '#ffffff'];
+    for (let y = 6; y < h; y += 16) for (let x = 6; x < w; x += 16) {
+      const r = Math.random();
+      g.fillStyle = r < 0.62 ? '#151a30' : r < 0.93 ? cols[r < 0.8 ? 0 : r < 0.88 ? 2 : 1] : cols[3 + ((Math.random() * 2) | 0)];
+      g.globalAlpha = r < 0.62 ? 1 : 0.35 + Math.random() * 0.4; g.fillRect(x, y, 10, 11);
+    }
+    g.globalAlpha = 1;
+  }, true);
+}
+async function loadNeo(onProgress) {
+  if (NEO.state !== 'none') return;
+  NEO.state = 'loading';
+  try {
+    const [meta, hbuf] = await Promise.all([
+      fetch('neo/meta.json').then(r => r.json()),
+      fetch('neo/height.txt').then(r => r.text()),
+    ]);
+    const b64 = atob(hbuf.trim()); let bytes = new Uint8Array(b64.length);
+    for (let k = 0; k < b64.length; k++) bytes[k] = b64.charCodeAt(k);
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const N = meta.nx * meta.nz, cnt = bytes.subarray(0, N), off = new Uint32Array(N);
+    let s = 0; for (let k = 0; k < N; k++) { off[k] = s; s += cnt[k]; }
+    const hv = new Uint16Array(bytes.buffer.slice(bytes.byteOffset + N, bytes.byteOffset + N + s * 4));
+    NEO.grid = { x0: meta.x0, z0: meta.z0, nx: meta.nx, nz: meta.nz, res: meta.res, cnt, off, hv };
+    // rails → grind segments, chained so long / curved rails grind in one go
+    NEO.grinds = [];
+    for (const r of meta.rails) {
+      let prev = null;
+      for (let i = 1; i < r.p.length; i++) {
+        const A = r.p[i - 1], B = r.p[i];
+        const g = { a: [A[0], A[2]], b: [B[0], B[2]], ha: A[1], hb: B[1], ledge: !!r.ledge };
+        g.dx = g.b[0] - g.a[0]; g.dz = g.b[1] - g.a[1]; g.len = Math.hypot(g.dx, g.dz);
+        if (g.len < 0.05) continue;
+        g.ux = g.dx / g.len; g.uz = g.dz / g.len;
+        if (prev) { prev.next = g; g.prev = prev; }
+        NEO.grinds.push(g); prev = g;
+      }
+    }
+    // spawn points (Blender x, y → game x, -y)
+    const SP = [
+      [0, 194, 0, 'גג הפתיחה'], [-38, 130, 1.0, 'מגה בול'], [0, 70, 0, 'הרחוב'], [0, -27, 0, 'פריסטייל'],
+      [64, 176, 0, 'הספירלה'], [62, 250, -2.37, 'מסילת השמיים'],
+    ];
+    NEO.spawns = SP.map(([bx, by, yaw, n]) => ({ x: bx, z: -by, yaw, n, y: neoSpawnY(bx, -by) + 0.02 }));
+    // S-K-A-T-E: drop-in jump · bowl deep end · stair rail · train gap · freestyle pyramid
+    const LT = [[0, 129, 2.2, 3], [-10, 112, 1.0, -3], [4.8, 77.6, 1.5, 3], [0, 48, 2.0, 1], [0, -70, 1.1, 3]];
+    NEO.letters = LT.map(([bx, by, up, hint]) => [bx, HneoRef(bx, -by, hint) + up, -by]);
+    // the look
+    const gltf = await new Promise((res, rej) => new GLTFLoader().load(IS_LOCAL ? 'neo/city.glb' : '/_blob/2613f26e95f78ab7820f085bb6b70bce', res, e => onProgress && e.total && onProgress(e.loaded / e.total), rej));
+    const win = windowTex(), conc = concreteTex.clone(); conc.needsUpdate = true;
+    win.repeat.set(0.125, 0.125); conc.repeat.set(0.5, 0.5);
+    gltf.scene.traverse(o => {
+      if (!o.isMesh) return;
+      o.receiveShadow = true;
+      const fix = m => {
+        const n = m.name || '';
+        if (n.includes('Glass_Tower')) return new THREE.MeshStandardMaterial({ color: 0x2a3050, map: win, emissive: 0xffffff, emissiveMap: win, emissiveIntensity: 1.1, roughness: 0.4, metalness: 0.2 });
+        if (n.includes('Concrete') || n.includes('Asphalt')) { m.map = conc; m.color.set(n.includes('Asphalt') ? 0x2a2c36 : 0x6d6f80); m.roughness = n.includes('Asphalt') ? 0.35 : 0.8; }
+        if (n.includes('Neon') || n.includes('Holo')) { m.emissiveIntensity = Math.max(m.emissiveIntensity || 1, 2.2); m.toneMapped = false; }
+        return m;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+    });
+    NEO.group = gltf.scene; NEO.group.visible = false; scene.add(NEO.group);
+    NEO.state = 'ready';
+  } catch (e) { console.error(e); NEO.state = 'error'; }
+}
+function setMap(id) {
+  MAPID = id; const neo = id === 'neo';
+  if (board.userData.neon) { board.userData.neon.visible = neo; board.userData.simple.visible = !neo; }
+  for (const o of PEAK_OBJS) o.visible = !neo;
+  if (NEO.group) NEO.group.visible = neo;
+  const swap = (arr, src) => { arr.length = 0; arr.push(...src); };
+  swap(QPS, neo ? [] : PEAK.QPS); swap(GRINDS, neo ? NEO.grinds : PEAK.GRINDS); swap(WALLS, neo ? [] : PEAK.WALLS); swap(SPAWNS, neo ? NEO.spawns : PEAK.SPAWNS);
+  H = neo ? Hneo : Hpeak;
+  xLimit = neo ? () => 1e5 : xLimitPeak; XB = neo ? 1e5 : 23; ZMIN = neo ? -1e5 : -60; ZMAX = neo ? 1e5 : 60;
+  letterObjs.forEach((o, i) => { const p = neo ? NEO.letters[i] : PEAK.letters[i]; o.position.set(...p); o.userData.base = p[1]; });
+  scene.background.set(neo ? 0x090519 : 0xa9d4ff);
+  scene.fog.color.set(neo ? 0x1b0c38 : 0xcfe6ff); scene.fog.near = neo ? 35 : 55; scene.fog.far = neo ? 520 : 170;
+  hemi.color.set(neo ? 0x9f8cff : 0xe6f4ff); hemi.groundColor.set(neo ? 0x2a1640 : 0x8a7a66); hemi.intensity = neo ? 1.25 : 1.35;
+  sun.color.set(neo ? 0xb8c8ff : 0xfff0d8); sun.intensity = neo ? 0.9 : 2.6;
+  renderer.toneMappingExposure = neo ? 1.0 : 1.05;
+  bloom.strength = neo ? 0.32 : 0.15; bloom.threshold = neo ? 0.88 : 0.92; bloom.radius = neo ? 0.45 : 0.5; scene.environmentIntensity = neo ? 0.25 : 0.45;
+  camera.far = neo ? 1600 : 420; camera.updateProjectionMatrix();
+  spawnI = 0;
+}
 const KEYT = { KeyJ: 'kick', KeyZ: 'kick', KeyK: 'heel', KeyX: 'heel', KeyL: 'shuv', KeyC: 'shuv', KeyN: 'fsshuv',
   KeyU: 'tre', KeyI: 'varialkick', KeyO: 'varialheel', KeyP: 'imp', KeyH: 'laser' };
 let prevDir = null;
@@ -1113,7 +1654,7 @@ let holdGrab = false, manualHeld = false, touchHold = false, dirName = null, tou
 const clock = new THREE.Clock();
 const camPos = new THREE.Vector3(0, 4, -22), look = new THREE.Vector3();
 function tick() {
-  const dt = Math.min(clock.getDelta(), 0.033), now = performance.now() / 1000;
+  const dt = Math.min(clock.getDelta(), 0.033) * (window.__ts || 1), now = performance.now() / 1000;   // __ts: slow motion for testing
   let steer = 0, push = false, brake = false;
   const gpIn = pollPad();
   if (running) {
@@ -1126,13 +1667,23 @@ function tick() {
     steer = clamp(steer, -1, 1);
   }
   const keyTrick = [...pressed].some(c => KEYT[c]) && P.mode !== 'air';
-  const ollieKey = running && (pressed.has('Space') || pressed.has('POP') || keyTrick);
+  // on the ground Space is a real pop: hold = sink into the knees (load), release = pop; a longer load pops higher.
+  // trick keys and the flick gesture pop straight away (the flick already had its pull-down)
+  let groundPop = false, popStr = 0.8;
+  if (running && P.mode === 'ground' && !P.perch && pressed.has('Space') && P.load == null) P.load = 0;
+  if (P.load != null) {
+    if (P.mode !== 'ground' || !running) P.load = null;
+    else if (keys.has('Space')) P.load += dt;
+    else { popStr = clamp(0.25 + P.load / 0.35 * 0.75, 0.25, 1); P.load = null; groundPop = true; }
+  }
+  const ollieKey = running && ((pressed.has('Space') && P.mode !== 'ground') || groundPop || pressed.has('POP') || keyTrick);
   let flickTrick = null;
   for (const c of pressed) { if (KEYT[c]) flickTrick = KEYT[c]; if (c.startsWith('T:')) flickTrick = c.slice(2); }
   let flipReq = pressed.has('KeyQ') ? -1 : pressed.has('KeyE') ? 1 : 0;
-  if (running && pressed.has('KeyR') && P.mode !== 'bail') {
-    spawnI = (spawnI + 1) % SPAWNS.length; const sp = SPAWNS[spawnI];
-    Object.assign(P, { x: sp.x, z: sp.z, yaw: sp.yaw, s: 0, mode: 'ground', fakie: false, trick: null, bflip: null, grind: null, grab: 0, manual: false, vert: null });
+  const fellOff = running && MAPID === 'neo' && P.y < -25;
+  if (running && (pressed.has('KeyR') || fellOff) && P.mode !== 'bail') {
+    if (!fellOff) spawnI = (spawnI + 1) % SPAWNS.length; const sp = SPAWNS[spawnI];
+    Object.assign(P, { x: sp.x, y: sp.y || 0, z: sp.z, yaw: sp.yaw, s: 0, mode: 'ground', fakie: false, trick: null, bflip: null, grind: null, grab: 0, manual: false, vert: null, perch: null, glue: 0, fromEdge: false });
     P.y = H(P.x, P.z); P.visYaw = sp.yaw; camYaw = sp.yaw; camPos.set(P.x, P.y + 2, P.z - 5); combo = { list: [], base: 0 }; drawCombo(); pop('📍 ' + sp.n);
   }
   let dX = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0) + (stick.id !== null ? stick.x : 0) + (gpIn.dx || 0);
@@ -1153,9 +1704,12 @@ function tick() {
   for (let i = 0; i < n; i++) {
     if (P.mode === 'walk') stepWalk(h, dX, dY, pad.run || keys.has('ShiftLeft') || keys.has('ShiftRight') || touchHold);
     else if (P.mode === 'ground') {
-      if (ollieKey && i === 0) { ollie(false); continue; }
+      if (ollieKey && i === 0) { ollie(false, popStr); continue; }
       stepGround(h, steer, push && i === 0, brake);
-    } else if (P.mode === 'air') stepAir(h, steer);
+    } else if (P.mode === 'air') {
+      if (ollieKey && i === 0 && P.fromEdge && P.air < 0.15 && !P.trick && !P.vert) { P.mode = 'ground'; P.s = Math.hypot(P.vx, P.vz); P.fromEdge = false; ollie(false); continue; }
+      stepAir(h, steer);
+    }
     else if (P.mode === 'grind') { stepGrind(h, ollieKey && i === 0); }
     else if (P.mode === 'wall') { stepWall(h, ollieKey && i === 0); }
     else if (P.mode === 'bail') {
@@ -1173,15 +1727,66 @@ function tick() {
   const body = P.mode === 'ground' || P.mode === 'walk' || P.mode === 'grind' || P.mode === 'wall' ? P.yaw + (P.fakie ? Math.PI : 0) : P.bodyYaw;
   P.visYaw += wrap(body - P.visYaw) * Math.min(1, dt * (P.mode === 'air' ? (P.vert ? 5 : 30) : 12));
   playerG.position.set(P.x, P.y, P.z);
-  const pv = P.fakie && P.mode === 'ground' ? -P.pitch : P.pitch;
-  P.roll += ((P.mode === 'ground' ? steer * 0.18 * Math.min(1, P.s / 5) : 0) - P.roll) * Math.min(1, dt * 6);
+  let pv = P.fakie && P.mode === 'ground' ? -P.pitch : P.pitch;
+  { // on curved transitions the wheels touch, not the middle of the deck: take the pitch from the two trucks and
+    // raise the board until neither the nose nor the tail cuts into the surface
+    let lift = 0;
+    if (P.mode === 'ground') {
+      const [dx, dz] = dirOf(P.visYaw), Hs = s => H(P.x + dx * s, P.z + dz * s), hf = Hs(0.22), hb = Hs(-0.22);
+      const sl = (hf - hb) / 0.44; pv = -Math.atan(sl);
+      const base = (hf + hb) / 2; lift = base - P.y;
+      for (const s of [-0.42, -0.3, 0.3, 0.42]) lift = Math.max(lift, Hs(s) - (P.y + s * sl) + 0.005);
+      lift = clamp(lift, 0, 0.35);
+    }
+    // vert air (straight up off a quarter pipe or the bowl lip): the board stays standing along the wall,
+    // nose to the sky going up and tail first coming back down, so nothing pokes into the transition
+    if (P.mode === 'air' && P.vert) {
+      // below the coping the board runs along the wall; once clear of the lip the rider straightens up over it
+      const nx = P.vert.nx || 0, nz = P.vert.nz || 0, deck = H(P.x + nx * 0.8, P.z + nz * 0.8);
+      const above = deck > HOLE && deck < BLOCK ? P.y - deck : 1;
+      pv = (P.fakie ? 1 : -1) * (1.3 - 0.85 * clamp(above / 0.9, 0, 1));
+    }
+    if (P.visPitch === undefined) P.visPitch = pv;
+    P.visPitch += wrap(pv - P.visPitch) * Math.min(1, dt * (P.mode === 'air' && P.vert ? 12 : 20));
+    if (P.mode === 'ground' || (P.mode === 'air' && P.vert)) pv = P.visPitch; else P.visPitch = pv;
+    P.visLift = (P.visLift || 0) + (lift - (P.visLift || 0)) * Math.min(1, dt * 25);
+    playerG.position.y += P.visLift;
+  }
+  // carve lean from real numbers: tan(lean) = lateral acceleration / g. The deck only tips a little on its trucks;
+  // most of the lean is the body (done in rigPose), the whole assembly takes a small share of it
+  { const la = P.mode === 'ground' ? Math.atan(P.s * (P.turnW || 0) / G) : 0;
+    P.leanA = (P.leanA || 0) + (clamp(la, -0.7, 0.7) - (P.leanA || 0)) * Math.min(1, dt * 7);
+    if (P.mode !== 'ground') P.turnW = 0; }
+  P.roll += ((P.mode === 'ground' ? P.leanA * 0.16 * (P.fakie ? -1 : 1) : 0) - P.roll) * Math.min(1, dt * 6);
   { // lie flat on the surface: roll to match the sideways slope; on a wall, stand the board up against it
     let target = 0;
     if (P.mode === 'ground') { const rx = Math.cos(P.visYaw), rz = -Math.sin(P.visYaw), e = 0.2; target = Math.atan((H(P.x + rx * e, P.z + rz * e) - H(P.x - rx * e, P.z - rz * e)) / (2 * e)); }
     else if (P.mode === 'wall') { const w = P.wall.w, ax = w.uz * P.wall.side, az = -w.ux * P.wall.side, lx = Math.cos(P.visYaw) * ax - Math.sin(P.visYaw) * az; target = -Math.sign(lx) * 1.2; }
     P.sroll = (P.sroll || 0) + (target - (P.sroll || 0)) * Math.min(1, dt * (P.mode === 'wall' ? 14 : 10));
   }
-  playerG.rotation.set(pv, P.visYaw, P.roll + P.sroll);
+  if (P.mode === 'ground' || P.mode === 'bail' || (P.mode === 'air' && P.vert)) {
+    // stand the rider straight out of the surface: build the orientation from the surface normal, then turn to the
+    // heading inside that plane. Separate pitch + roll angles go wrong on steep walls ridden at an angle (and when
+    // spinning up a wall) and tip the body into the concrete.
+    let n = null;
+    if (P.mode !== 'air') {
+      const e = 0.22, gx = (H(P.x + e, P.z) - H(P.x - e, P.z)) / (2 * e), gz = (H(P.x, P.z + e) - H(P.x, P.z - e)) / (2 * e);
+      if (Math.abs(gx) < 12 && Math.abs(gz) < 12) n = _upT.set(-gx, 1, -gz).normalize();
+    } else {
+      const a = Math.min(1.45, Math.abs(P.visPitch)), ux = P.vert.nx || 0, uz = P.vert.nz || 0;
+      n = _upT.set(-ux * Math.sin(a), Math.cos(a), -uz * Math.sin(a)).normalize();   // tipped away from the wall
+    }
+    if (!P.upN) P.upN = new THREE.Vector3(0, 1, 0);
+    if (n) P.upN.lerp(n, Math.min(1, dt * (P.mode === 'air' ? 12 : 18))).normalize();
+    _qAlign.setFromUnitVectors(_Y, P.upN);
+    _eHead.set(0, P.visYaw, P.roll, 'YXZ');
+    playerG.quaternion.copy(_qAlign).multiply(_qHead.setFromEuler(_eHead));
+    if (P.perch) playerG.quaternion.multiply(_qHead.setFromAxisAngle(_X, 0.32));
+    P.sroll = 0;
+  } else {
+    if (P.upN) P.upN.set(0, 1, 0);
+    playerG.rotation.set(pv, P.visYaw, P.roll + P.sroll);
+  }
 
   // board tricks
   P.slideAmt += ((P.slide && P.mode === 'ground' ? 1 : 0) - P.slideAmt) * Math.min(1, dt * 10);
@@ -1238,13 +1843,18 @@ function tick() {
       else play('Ride', 0.2);
     }
     mixer.update(dt);
+    rigPose(dt);
   }
+  // wheels roll with the speed (wheel radius 2.7 cm), not while grinding or in the air
+  if (boardWheels.length && (P.mode === 'ground')) { const a = (P.fakie ? -1 : 1) * P.s * dt / 0.027; for (const w of boardWheels) w.rotateZ(-a); }
+  // powerslide / hard braking: wheels scrub dust
+  if (P.mode === 'ground' && P.s > 2.5 && (P.slide || brake) && Math.random() < dt * 40) DUST.emit(P.x, P.y, P.z, 1, 0.8 + P.s * 0.08, 0.35);
 
   // letters
   for (let i = 0; i < letterObjs.length; i++) {
     const o = letterObjs[i]; if (!o.visible) continue;
     o.rotation.y = now * 2 + i; o.position.y = o.userData.base + Math.sin(now * 2 + i) * 0.12;
-    if (running && Math.hypot(o.position.x - P.x, o.position.y - (P.y + 1.0), o.position.z - P.z) < 1.2) {
+    if (running && Math.hypot(o.position.x - P.x, o.position.y - (P.y + 1.0), o.position.z - P.z) < (MAPID === 'neo' ? 2.2 : 1.2)) {
       o.visible = false; got.add(i); document.querySelectorAll('#letters b')[i].classList.add('on'); sLetter();
       score += 500; $('score').textContent = fmtN(score); pop(`${LETTERS[i].ch}! +500`);
       if (got.size === 5) setTimeout(() => { score += 5000; $('score').textContent = fmtN(score); pop('S-K-A-T-E! +5,000'); }, 900);
@@ -1261,20 +1871,70 @@ function tick() {
   // camera: chase behind travel direction
   const travelYaw = P.mode === 'air' ? (Math.hypot(P.vx, P.vz) > 1 ? Math.atan2(P.vx, P.vz) : camYaw) : P.yaw;
   if (P.mode === 'walk') camYaw += (-(pad.rx || 0) * 2.2 + (P.s > 0.3 && dY > 0.3 ? wrap(P.yaw - camYaw) * 1.2 : 0)) * dt;   // right stick turns the camera
-  else if (!P.vert) camYaw += wrap(travelYaw - camYaw) * Math.min(1, dt * (P.mode === 'air' ? 1.2 : 2.6));
-  const dist = 4.4, ch = 1.45;
-  const want = new THREE.Vector3(P.x - Math.sin(camYaw) * dist, Math.max(P.y * 0.6, 0) + ch, P.z - Math.cos(camYaw) * dist);
-  want.x = clamp(want.x, -XB - 3, XB + 3); want.z = clamp(want.z, ZMIN - 3, ZMAX + 3);
-  want.y = Math.max(want.y, H(want.x, want.z) + 0.9);
-  camPos.lerp(want, Math.min(1, dt * 5)); camera.position.copy(camPos);
-  look.set(P.x, P.y + 0.85, P.z); camera.lookAt(look); drawTrail(); drawHud(dt);
+  else if (!P.vert) camYaw += wrap(travelYaw - camYaw) * Math.min(1, dt * (P.mode === 'air' ? 1.2 : P.mode === 'grind' ? 4 : 2.6));
+  // the shot changes with what the rider is doing: low and close when cruising, lower when loading a pop,
+  // pulled back and up in the air, swung to the side of the rail on a grind, wide and high for a vert launch
+  { const m = P.mode, sp = m === 'air' ? Math.hypot(P.vx, P.vz) : P.s, load = mouseG.ph === 'down' || padG.ph === 'down' || keys.has('Space');
+    let d = 2.8 + clamp(sp, 0, 12) * 0.06, h = 1.05, side = 0, ly = 0.8, ahead = 0.6;
+    if (m === 'walk') { d = 4.2; h = 1.5; ahead = 0; }
+    else if (m === 'air') { d = P.vert ? 5.2 : 3.6; h = P.vert ? 2.0 : 1.35; ly = P.vert ? 0.4 : 0.6; ahead = P.vert ? 0 : 1.0; if (P.trick) { d -= 0.5; h -= 0.2; } }
+    else if (m === 'grind' || m === 'wall') { d = 2.9; h = 0.95; side = 0.55 * (CAM.sideSign || 1); ly = 0.7; }
+    else if (P.manual) { d = 2.5; h = 0.8; ly = 0.6; }
+    else if (load) { d = 2.5; h = 0.85; ly = 0.6; }
+    else if (P.slide) { d = 3.6; h = 1.0; side = 0.35; }
+    if (m !== 'grind' && m !== 'wall') CAM.sideSign = Math.sign(wrap(camYaw - P.visYaw)) || 1;
+    const kk = Math.min(1, dt * (m === 'air' ? 2.2 : 3.5));
+    CAM.d += (d - CAM.d) * kk; CAM.h += (h - CAM.h) * kk; CAM.side += (side - CAM.side) * kk; CAM.ly += (ly - CAM.ly) * kk; CAM.ahead += (ahead - CAM.ahead) * kk;
+  }
+  let dist = CAM.d; const ch = CAM.h, cy0 = camYaw + CAM.side;
+  const want = new THREE.Vector3(P.x - Math.sin(cy0) * dist, (MAPID === 'neo' || !P.vert ? P.y : Math.max(P.y * 0.6, 0)) + ch, P.z - Math.cos(cy0) * dist);
+  if (MAPID === 'neo') {          // follow the rider's height and never sit inside a building
+    want.y = P.y + ch + 0.4; let g = HneoRef(want.x, want.z, want.y - 1);
+    while (g >= BLOCK && dist > 1.2) { dist -= 0.4; want.x = P.x - Math.sin(cy0) * dist; want.z = P.z - Math.cos(cy0) * dist; g = HneoRef(want.x, want.z, want.y - 1); }
+    if (g < BLOCK) want.y = Math.max(want.y, g + 0.9);
+  } else {
+    want.x = clamp(want.x, -XB - 3, XB + 3); want.z = clamp(want.z, ZMIN - 3, ZMAX + 3);
+    want.y = Math.max(want.y, H(want.x, want.z) + 0.9);
+  }
+  camPos.lerp(want, Math.min(1, dt * (P.mode === 'air' ? 6 : 9)));
+  { // never inside the concrete: keep the lens above the surface under it and above the ground between it and the rider
+    // probe from the rider's height, not the lens height: a lens that has slipped under a ramp deck or a drop-in
+    // must still see that deck as the surface to stay above
+    const ref = Math.max(camPos.y, P.y + 1.2) + 0.3;
+    const surf = (x, z) => { const g = MAPID === 'neo' ? HneoRef(x, z, ref) : H(x, z); return g >= BLOCK || g <= HOLE ? -1e9 : g; };
+    const floor = surf(camPos.x, camPos.z) + 0.45;
+    if (camPos.y < floor) camPos.y = floor;
+    // a lip or deck between the lens and the rider hides him: slide the lens toward him until the view is clear
+    const hy = P.y + 0.9;
+    for (const f of [0.2, 0.4, 0.6, 0.8]) {
+      const x = camPos.x + (P.x - camPos.x) * f, z = camPos.z + (P.z - camPos.z) * f, lineY = camPos.y + (hy - camPos.y) * f, g = surf(x, z);
+      if (g > -1e8 && g + 0.15 > lineY) { camPos.lerp(new THREE.Vector3(P.x, Math.max(hy + 0.4, g + 0.5), P.z), Math.min(0.85, f + 0.15)); }
+    }
+  }
+  camera.position.copy(camPos);
+  // speed widens the lens a little; landings shake it
+  { const sp = P.mode === 'air' ? Math.hypot(P.vx, P.vz) : P.s, f = 62 + clamp(sp, 0, 12) * 1.0;
+    if (Math.abs(camera.fov - f) > 0.05) { camera.fov += (f - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); } }
+  // landings: a damped spring dips the lens and lets it settle back (felt weight, no jitter)
+  { const st = Math.min(dt, 1 / 30); CAMDIP.v += (-70 * CAMDIP.y - 12 * CAMDIP.v) * st; CAMDIP.y = clamp(CAMDIP.y + CAMDIP.v * st, -0.35, 0.2); camera.position.y += CAMDIP.y; }
+  { const hv = P.mode === 'air' ? [P.vx, P.vz] : [Math.sin(P.yaw) * P.s, Math.cos(P.yaw) * P.s], hl = Math.hypot(hv[0], hv[1]) || 1, a = CAM.ahead * Math.min(1, hl / 6);
+    look.set(P.x + hv[0] / hl * a, P.y + CAM.ly + CAMDIP.y * 0.4, P.z + hv[1] / hl * a); }
+  if (window.__camDbg) { const o = window.__camDbg, cy = P.visYaw + o.a; camera.position.set(P.x + Math.sin(cy) * o.d, P.y + o.h, P.z + Math.cos(cy) * o.d); look.set(P.x, P.y + o.ly, P.z); }
+  camera.lookAt(look);
+  // a touch of roll with the carve, like a camera operator leaning with the rider
+  if (!window.__camDbg) { CAM.roll = (CAM.roll || 0) + ((P.mode === 'ground' ? -clamp(P.leanA || 0, -0.6, 0.6) * 0.07 : 0) - (CAM.roll || 0)) * Math.min(1, dt * 3); camera.rotateZ(CAM.roll); }
+  DUST.update(dt);
+  drawTrail(); drawHud(dt);
   sun.position.set(P.x + 10, 22, P.z + 6); sun.target.position.set(P.x, 0, P.z);
 
-  renderer.render(scene, camera);
+  composer.render(dt);
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
-window.__skate = { LOG, P, H, start, state: () => ({ running, score, combo: combo.list.slice(), current, mode: P.mode }), key: c => pressed.add(c), keys };
+// the mountain map was retired: the city is the only map, so start loading it right away
+for (const o of PEAK_OBJS) o.visible = false; scene.background.set(0x090519); scene.fog.color.set(0x1b0c38);   // no mountain behind the menu while the city loads
+document.querySelector('#maps .mapb[data-map="neo"]').click();
+window.__skate = { LOG, P, RIG, renderer, composer, boardPivot, THREE, get H() { return H; }, NEO, HneoRef, get GRINDS() { return GRINDS; }, start, state: () => ({ running, score, combo: combo.list.slice(), current, mode: P.mode }), key: c => pressed.add(c), keys };
 }
 </script>
 </body>
