@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>תותי סקייט</title>
+<title>NEO 2099 Skateboarding</title>
 <meta name="claude:search" content="משחק סקייטבורד תלת-ממדי בדפדפן: דמות תות עם קפוצ'ון אדום וכתר גולשת בסקייטפארק עם חצי-צינור, רמפות קפיצה, קופסת קפיצות, מעקות ולדג'ים. עושים אולי, קיקפליפ, היל-פליפ, שוב-איט, סיבובים וגריינדים, משרשרים קומבו ואוספים את האותיות S-K-A-T-E תוך שתי דקות. Skateboarding game, skate park arcade.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800;900&display=swap" rel="stylesheet">
@@ -51,6 +51,29 @@ kbd{font:700 13px Rubik,sans-serif;background:#ffe9ea;border-radius:8px;padding:
 .sp-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff2e97,#29f0ff);box-shadow:0 0 14px #29f0ff;transition:width .35s ease}
 #start #loadtxt{position:relative;margin:12px 0 0;font-size:14px;color:rgba(255,255,255,.65)}
 @keyframes spPulse{0%,100%{opacity:.75;transform:translate(-50%,-50%) scale(1)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}}
+.scr{position:fixed;inset:0;z-index:6;overflow:hidden;background:#0b0618;transition:opacity .6s ease}
+.scr.fade{opacity:0;pointer-events:none}
+/* the art always fills the screen like a background "cover", and everything on it is placed in % of the art */
+.scr .art{position:absolute;left:50%;top:50%;width:max(100vw,177.7vh);height:max(100vh,56.28vw);transform:translate(-50%,-50%);background-size:100% 100%}
+@media (max-aspect-ratio:1/1){#home .art{left:min(0px,max(calc(100vw - max(100vw,177.7vh)),calc(50vw - 0.665 * max(100vw,177.7vh))));transform:translate(0,-50%)}}
+.lbar{position:absolute;left:27.2%;top:88.85%;width:45.9%;height:1.9%;border-radius:99px;background:#05070d;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(120,200,255,.25)}
+.lbar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(180deg,#9ff3ff,#21a8ff 55%,#0b6fe0);box-shadow:0 0 12px #2bb8ff,0 0 26px rgba(43,184,255,.6);transition:width .35s ease}
+.ltxt{position:absolute;left:0;right:0;top:92.6%;text-align:center;font:700 clamp(10px,1.1vw,15px) Rubik,sans-serif;color:rgba(255,255,255,.75);text-shadow:0 1px 3px #000}
+.hot{position:absolute;background:transparent;border:0;border-radius:8px;padding:0;min-height:0;box-shadow:none;cursor:pointer;transition:box-shadow .15s,background .15s}
+.hot.sel{background:rgba(255,46,151,.14);box-shadow:0 0 0 2px rgba(255,255,255,.75),0 0 22px rgba(255,46,151,.85)}
+.hot[data-i="0"].sel{background:transparent;box-shadow:0 0 0 2px rgba(255,255,255,.85),0 0 28px rgba(255,46,151,.9)}
+.panel{position:absolute;right:5vw;top:50%;transform:translateY(-50%);width:min(440px,90vw);max-height:86vh;overflow:auto;background:rgba(10,6,24,.88);border:1px solid rgba(255,46,151,.55);border-radius:18px;padding:20px 22px;color:#fff;box-shadow:0 0 40px rgba(255,46,151,.35);backdrop-filter:blur(6px);text-align:right}
+@media (max-aspect-ratio:1/1){.panel{right:5vw;left:5vw;width:auto}}
+.panel h2{margin:0 0 12px;font:italic 900 28px Rubik,sans-serif;letter-spacing:1px;direction:ltr;text-align:left;text-shadow:0 0 12px #ff2e97}
+.psub{margin:0 0 10px;color:rgba(255,255,255,.7)}
+.prow{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;margin:6px 0;border-radius:10px;background:rgba(255,255,255,.06);cursor:pointer;font-weight:800;font-size:18px}
+.prow b{color:#29f0ff;font-size:15px}
+.prow.sel{background:rgba(255,46,151,.28);box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+.pkeys{font-size:13px;line-height:1.9;color:rgba(255,255,255,.85);padding:4px 6px}
+.pkeys kbd{background:rgba(255,255,255,.14);color:#fff}
+#boardList{margin:0 0 8px;padding:0 22px 0 0;font-size:17px;line-height:1.9}
+#boardList li span{color:rgba(255,255,255,.6);font-size:13px;margin-right:8px}
+#bmenu{cursor:pointer;font:inherit;font-weight:800;font-size:18px;color:inherit;min-height:0;border:0}
 .bar{height:12px;border-radius:99px;background:#ffe1e3;overflow:hidden;margin-bottom:6px}
 .bar i{display:block;height:100%;width:0;background:var(--teal);transition:width .2s}
 #loadtxt{font-size:13px;margin-bottom:14px;color:#6b3a3e}
@@ -76,7 +99,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 </head>
 <body>
 <div id="hud">
-  <div class="chip title">תותי סקייט</div>
+  <button class="chip title" id="bmenu" type="button" aria-label="תפריט">☰ NEO 2099</button>
   <div class="chip">ניקוד <span id="score" dir="ltr">0</span></div>
   <div class="chip" style="display:none"><span id="time" dir="ltr"></span></div>
   <div id="letters" style="display:none"><b>S</b><b>K</b><b>A</b><b>T</b><b>E</b></div>
@@ -88,15 +111,46 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 <canvas id="flick" width="240" height="240"></canvas><div id="flickname"></div>
 <canvas id="trail"></canvas>
 
-<div class="over" id="start">
-  <div id="splash">
-    <div class="sp-glow"></div>
-    <div class="sp-logo">תותי סקייט</div>
-    <div class="sp-sub">NEO 2099</div>
-    <div class="sp-bar"><i id="loadbar"></i></div>
-    <div id="loadtxt">טוען…</div>
-    <button id="go" disabled hidden>יאללה</button>
-    <div id="maps" hidden><button type="button" class="mapb on" data-map="neo">neo</button></div><div id="mapinfo" hidden></div>
+<!-- loading screen (art: ui/loading.webp) - the drawn bar gets a real one on top -->
+<div class="scr" id="start">
+  <div class="art" style="background-image:url(ui/loading.webp)">
+    <div class="lbar"><i id="loadbar"></i></div>
+    <div id="loadtxt" class="ltxt"></div>
+  </div>
+  <button id="go" disabled hidden>go</button>
+  <div id="maps" hidden><button type="button" class="mapb on" data-map="neo">neo</button></div><div id="mapinfo" hidden></div>
+</div>
+<!-- home screen (art: ui/home.webp) - invisible buttons sit exactly on the drawn menu -->
+<div class="scr" id="home" hidden>
+  <div class="art" style="background-image:url(ui/home.webp)">
+    <button class="hot" data-i="0" style="left:58.6%;top:59.6%;width:18.6%;height:6.4%" aria-label="Play"></button>
+    <button class="hot" data-i="1" style="left:60.9%;top:67.6%;width:12.6%;height:4.6%" aria-label="Settings"></button>
+    <button class="hot" data-i="2" style="left:60.9%;top:72.9%;width:16%;height:4.6%" aria-label="Leaderboards"></button>
+    <button class="hot" data-i="3" style="left:60.9%;top:78.2%;width:9.6%;height:4.6%" aria-label="Quit"></button>
+  </div>
+  <div class="panel" id="psettings" hidden>
+    <h2>SETTINGS</h2>
+    <div class="prow" data-r="0"><span>סאונד</span><b id="optSound"></b></div>
+    <div class="prow" data-r="1"><span>גרפיקה</span><b id="optQual"></b></div>
+    <div class="prow" data-r="2"><span>מקשים ושלט</span><b>▾</b></div>
+    <div class="pkeys" id="pkeys" hidden>
+      <div><kbd>↑ W</kbd> דחיפה · <kbd>← → A D</kbd> פנייה · <kbd>↓ S</kbd> בלימה</div>
+      <div><kbd>רווח</kbd> אולי (להחזיק = גבוה יותר) · <kbd>J K L U I O H P</kbd> טריקים · <kbd>Q E</kbd> סלטות</div>
+      <div><kbd>Shift</kbd> גראב / מנואל · <kbd>F</kbd> ללכת ברגל · <kbd>R</kbd> הנקודה שלך · <kbd>T</kbd> המקום הבא · <kbd>Esc</kbd> תפריט</div>
+      <div>🎮 סטיק שמאל נסיעה · סטיק ימני קפיצה וטריקים · A דחיפה · B בלימה · Y ללכת · RT/LT גראב · חץ למעלה = הנקודה שלך · Start = תפריט</div>
+    </div>
+    <div class="prow back" data-r="3"><span>חזרה</span><b>B / Esc</b></div>
+  </div>
+  <div class="panel" id="pboard" hidden>
+    <h2>LEADERBOARDS</h2>
+    <p class="psub">הקומבו הכי טובים שלך</p>
+    <ol id="boardList"></ol>
+    <div class="prow back" data-r="0"><span>חזרה</span><b>B / Esc</b></div>
+  </div>
+  <div class="panel" id="pquit" hidden>
+    <h2>QUIT</h2>
+    <p class="psub">כדי לצאת פשוט סוגרים את הלשונית. 👋</p>
+    <div class="prow back" data-r="0"><span>חזרה</span><b>B / Esc</b></div>
   </div>
 </div>
 <div class="over" id="end" hidden>
@@ -1114,7 +1168,7 @@ function pollPad() {
   out.brake = btn(BB) || btn(13) || ly > 0.7;
   pad.run = btn(BA);
   if (hit(BY)) pressed.add('KeyF');
-  if (hit(9) || (hit(BA) && !$('start').hidden)) { const go = $('go'), ag = $('again'); if (!$('start').hidden && !go.disabled) go.click(); else if (!$('end').hidden) ag.click(); }
+  if (hit(9) && running) { pad.prev = gp.buttons.map(b => b.pressed || b.value > 0.5); MENU.prev = { start: true }; MENU.open(); return out; }
   if (hit(4)) pressed.add('KeyQ');       // LB = back flip
   if (hit(5)) pressed.add('KeyE');       // RB = front flip
   pad.lt = btn(6); pad.rmag = Math.hypot(rx, ry); pad.rx = dz(rx);
@@ -1153,6 +1207,7 @@ function drawCombo() {
 function bank() {
   const n = combo.list.length; if (!n) return;
   const pts = Math.round(combo.base * n); score += pts; $('score').textContent = fmtN(score);
+  if (pts > 0) recordCombo(pts, combo.list.map(c => c.n || c.name || String(c)));
   pop('+' + fmtN(pts)); sBank(); combo = { list: [], base: 0 }; drawCombo();
 }
 function lose(msg) { combo = { list: [], base: 0 }; drawCombo(); pop(msg, true); }
@@ -1183,12 +1238,85 @@ function updateGo() {
   $('go').disabled = !(modelReady && (chosenMap === 'peak' || NEO.state === 'ready'));
   // everything is in: start riding by itself and fade the loading screen away
   if (!$('go').disabled && !running && !$('start').classList.contains('fade')) {
-    $('loadtxt').textContent = 'יאללה!'; setLoad('m', 1); setLoad('c', 1);
-    setTimeout(() => { start(); $('start').hidden = false; $('start').classList.add('fade'); setTimeout(() => { $('start').hidden = true; }, 800); }, 450);
+    $('loadtxt').textContent = ''; setLoad('m', 1); setLoad('c', 1);
+    setTimeout(() => { MENU.open(); $('start').classList.add('fade'); setTimeout(() => { $('start').hidden = true; }, 700); }, 500);
   }
 }
 // sound needs one touch / key press from the player (browser rule)
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { try { initAudio(); if (ac && ac.state === 'suspended') ac.resume(); } catch (e) {} }, { passive: true });
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { try { if (!OPTS.sound) return; initAudio(); if (ac && ac.state === 'suspended') ac.resume(); } catch (e) {} }, { passive: true });
+/* ===== home screen / pause menu / settings / leaderboards ===== */
+const OPTS = Object.assign({ sound: true, quality: 'high' }, (() => { try { return JSON.parse(localStorage.getItem('neo_opts') || '{}'); } catch (e) { return {}; } })());
+function applyOpts() {
+  const pr = OPTS.quality === 'high' ? Math.min(devicePixelRatio, 2) : 1;
+  if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); }
+  if (typeof ac !== 'undefined' && ac) { if (OPTS.sound && !MENU.paused) ac.resume(); else if (!OPTS.sound) ac.suspend(); }
+  $('optSound').textContent = OPTS.sound ? 'פועל' : 'כבוי'; $('optQual').textContent = OPTS.quality === 'high' ? 'גבוהה' : 'רגילה (מהיר יותר)';
+  try { localStorage.setItem('neo_opts', JSON.stringify(OPTS)); } catch (e) {}
+}
+function loadBoard() { try { return JSON.parse(localStorage.getItem('neo_board') || '[]'); } catch (e) { return []; } }
+function recordCombo(pts, names) {
+  const b = loadBoard(); const d = new Date();
+  b.push({ pts, t: names.slice(0, 3).join(' + ') + (names.length > 3 ? ' …' : ''), d: d.getDate() + '/' + (d.getMonth() + 1) });
+  b.sort((x, y) => y.pts - x.pts); b.length = Math.min(b.length, 10);
+  try { localStorage.setItem('neo_board', JSON.stringify(b)); } catch (e) {}
+}
+const MENU = {
+  paused: false, sel: 0, panel: null, psel: 0, prev: [],
+  open() {
+    this.paused = true; this.panel = null; $('home').hidden = false; $('home').classList.remove('fade');
+    for (const id of ['psettings', 'pboard', 'pquit']) $(id).hidden = true;
+    keys.clear(); if (typeof ac !== 'undefined' && ac) ac.suspend(); this.sel = 0; this.draw();
+  },
+  play() {
+    $('home').classList.add('fade'); setTimeout(() => { if (!this.paused) $('home').hidden = true; }, 600);
+    this.paused = false; clock.getDelta(); keys.clear(); pressed.clear();
+    if (!running) start(); else if (OPTS.sound && typeof ac !== 'undefined' && ac) ac.resume();
+  },
+  showPanel(id) { for (const x of ['psettings', 'pboard', 'pquit']) $(x).hidden = x !== id; this.panel = id; this.psel = 0;
+    if (id === 'pboard') { const b = loadBoard(); $('boardList').innerHTML = b.length ? b.map(r => '<li><b dir="ltr">' + fmtN(r.pts) + '</b><span>' + r.t.replace(/</g, '') + ' · ' + r.d + '</span></li>').join('') : '<li style="list-style:none;margin-right:-22px">עוד אין שיאים. צאו לרכוב ותעשו קומבו! 🛹</li>'; }
+    if (id === 'psettings') applyOpts(); this.draw(); },
+  back() { if (this.panel) { $(this.panel).hidden = true; this.panel = null; this.draw(); } else if (running) this.play(); },
+  activate(i) {
+    if (this.panel === 'psettings') {
+      if (i === 0) { OPTS.sound = !OPTS.sound; applyOpts(); }
+      else if (i === 1) { OPTS.quality = OPTS.quality === 'high' ? 'normal' : 'high'; applyOpts(); }
+      else if (i === 2) $('pkeys').hidden = !$('pkeys').hidden;
+      else this.back();
+      return;
+    }
+    if (this.panel) { this.back(); return; }
+    if (i === 0) this.play(); else if (i === 1) this.showPanel('psettings'); else if (i === 2) this.showPanel('pboard');
+    else { try { window.close(); } catch (e) {} setTimeout(() => this.showPanel('pquit'), 150); }
+  },
+  rows() { return this.panel ? [...$(this.panel).querySelectorAll('.prow')] : []; },
+  move(d) { if (this.panel) { const n = this.rows().length; this.psel = (this.psel + d + n) % n; } else this.sel = (this.sel + d + 4) % 4; this.draw(); },
+  draw() {
+    document.querySelectorAll('#home .hot').forEach((b, i) => b.classList.toggle('sel', !this.panel && i === this.sel));
+    this.rows().forEach((r, i) => r.classList.toggle('sel', i === this.psel));
+  },
+  pad() {                                   // menu navigation with any game controller
+    const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(g => g && g.connected); if (!gp) return;
+    const b = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
+    const ay = gp.axes[1] || 0, now = { up: b(12) || ay < -0.6, down: b(13) || ay > 0.6, a: b(0), b: b(1), start: b(9) };
+    const hit = k => now[k] && !this.prev[k]; this.prevSet = now;
+    if (hit('up')) this.move(-1); if (hit('down')) this.move(1);
+    if (hit('a')) this.activate(this.panel ? this.psel : this.sel);
+    if (hit('b')) this.back(); if (hit('start') && running && !this.panel) this.play();
+    this.prev = now;
+  },
+};
+document.querySelectorAll('#home .hot').forEach((b, i) => { b.addEventListener('pointerenter', () => { MENU.sel = i; MENU.draw(); }); b.addEventListener('click', () => { MENU.sel = i; MENU.activate(i); }); });
+for (const id of ['psettings', 'pboard', 'pquit']) $(id).querySelectorAll('.prow').forEach((r, i) => r.addEventListener('click', () => { MENU.psel = i; MENU.activate(i); }));
+$('bmenu').addEventListener('click', () => { if (running && !MENU.paused) MENU.open(); });
+addEventListener('keydown', e => {
+  if (!MENU.paused) { if (e.code === 'Escape' && running) { e.preventDefault(); MENU.open(); } return; }
+  if ($('home').hidden) return;
+  if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); MENU.move(-1); }
+  else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); MENU.move(1); }
+  else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); MENU.activate(MENU.panel ? MENU.psel : MENU.sel); }
+  else if (e.code === 'Escape' || e.code === 'Backspace') { e.preventDefault(); MENU.back(); }
+}, true);
+applyOpts();
 document.querySelectorAll('#maps .mapb').forEach(b => b.addEventListener('click', () => {
   chosenMap = b.dataset.map;
   document.querySelectorAll('#maps .mapb').forEach(x => x.classList.toggle('on', x === b));
@@ -1809,6 +1937,7 @@ let holdGrab = false, manualHeld = false, touchHold = false, dirName = null, tou
 const clock = new THREE.Clock();
 const camPos = new THREE.Vector3(0, 4, -22), look = new THREE.Vector3();
 function tick() {
+  if (MENU.paused) { clock.getDelta(); MENU.pad(); if (running && !$('home').classList.contains('fade')) {} requestAnimationFrame(tick); return; }
   const dt = Math.min(clock.getDelta(), 0.033) * (window.__ts || 1), now = performance.now() / 1000;   // __ts: slow motion for testing
   let steer = 0, push = false, brake = false;
   const gpIn = pollPad();
