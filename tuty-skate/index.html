@@ -41,6 +41,16 @@ canvas{display:block;touch-action:none}
 .card p{margin:0 0 14px}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;text-align:start;margin:0 auto 16px;max-width:340px;font-size:15px}
 kbd{font:700 13px Rubik,sans-serif;background:#ffe9ea;border-radius:8px;padding:3px 8px;white-space:nowrap;justify-self:start;direction:ltr}
+#start{background:radial-gradient(120% 90% at 50% 40%,#2b1052 0%,#12062a 55%,#070312 100%);transition:opacity .7s ease;padding:0}
+#start.fade{opacity:0;pointer-events:none}
+#splash{position:relative;text-align:center;width:min(420px,84vw)}
+.sp-glow{position:absolute;left:50%;top:38%;width:130%;aspect-ratio:1;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(255,46,151,.28),rgba(41,240,255,.08) 45%,transparent 70%);filter:blur(8px);animation:spPulse 3.2s ease-in-out infinite;pointer-events:none}
+.sp-logo{position:relative;font-weight:900;font-size:clamp(48px,13vw,84px);line-height:1;color:#fff;text-shadow:0 0 12px #ff2e97,0 0 34px rgba(255,46,151,.75),0 4px 0 #8a0f52;letter-spacing:1px}
+.sp-sub{position:relative;margin:10px 0 34px;font:800 15px Rubik,sans-serif;letter-spacing:9px;color:#29f0ff;text-shadow:0 0 10px rgba(41,240,255,.8);direction:ltr}
+.sp-bar{position:relative;height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;box-shadow:0 0 0 1px rgba(41,240,255,.25)}
+.sp-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff2e97,#29f0ff);box-shadow:0 0 14px #29f0ff;transition:width .35s ease}
+#start #loadtxt{position:relative;margin:12px 0 0;font-size:14px;color:rgba(255,255,255,.65)}
+@keyframes spPulse{0%,100%{opacity:.75;transform:translate(-50%,-50%) scale(1)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}}
 .bar{height:12px;border-radius:99px;background:#ffe1e3;overflow:hidden;margin-bottom:6px}
 .bar i{display:block;height:100%;width:0;background:var(--teal);transition:width .2s}
 #loadtxt{font-size:13px;margin-bottom:14px;color:#6b3a3e}
@@ -79,55 +89,16 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 <canvas id="trail"></canvas>
 
 <div class="over" id="start">
-  <div class="card">
-    <h1>תותי סקייט</h1>
-    <p>רכיבה חופשית בעיר ניאו 2099, בלי זמן ובלי משימות. עושים טריקים באוויר, מחליקים על מעקות ומשרשרים קומבו.</p>
-    <div class="keys">
-      <kbd>↑ / W</kbd><span>דחיפה (מהירות)</span>
-      <kbd>← → / A D</kbd><span>פנייה, ובאוויר: סיבוב</span>
-      <kbd>↓ / S</kbd><span>בלימה</span>
-      <kbd>רווח</kbd><span>אולי (קפיצה)</span>
-      <kbd>J</kbd><span>קיקפליפ (באוויר)</span>
-      <kbd>K</kbd><span>היל-פליפ (באוויר)</span>
-      <kbd>L</kbd><span>שוב-איט (באוויר)</span>
-      <kbd>F</kbd><span>לרדת מהקרש וללכת / לעלות בחזרה</span>
-      <kbd>R</kbd><span>לחיצה: חזרה לנקודה שלך · להחזיק 4 שניות: לקבוע נקודה חדשה</span>
-      <kbd>T</kbd><span>לקפוץ למקום הבא במפה</span>
-    </div>
-    <details class="more" open><summary>🛹 כל הטריקים</summary>
-    <table class="tt">
-      <tr><th>טריק</th><th>החלקה / סטיק ימני 🎮</th><th>מקש</th></tr>
-      <tr><td>אולי (קפיצה)</td><td>⬆ (או ⬇ ואז ⬆ = קפיצה חזקה)</td><td>רווח</td></tr>
-      <tr><td>קיקפליפ</td><td>⬇ ואז ↗</td><td>J</td></tr>
-      <tr><td>היל‑פליפ</td><td>⬇ ואז ↖</td><td>K</td></tr>
-      <tr><td>שוב‑איט</td><td>⬇ ואז ➡ / ⬅ (ולעזוב)</td><td>L / N</td></tr>
-      <tr><td>ואריאל קיקפליפ</td><td>⬇ ➡ ⬆</td><td>I</td></tr>
-      <tr><td>ואריאל היל‑פליפ</td><td>⬇ ⬅ ⬆</td><td>O</td></tr>
-      <tr><td>360 פליפ</td><td>⬇ ➡ ↗</td><td>U</td></tr>
-      <tr><td>לייזר פליפ</td><td>⬇ ⬅ ↖</td><td>H</td></tr>
-      <tr><td>אימפוסיבל</td><td>באוויר: ⬇</td><td>P</td></tr>
-      <tr><td>סלטה אחורה / קדימה</td><td>🎮 גראב + סטיק שמאל ⬇ / ⬆ (או LB / RB)</td><td>Q / E</td></tr>
-      <tr><td>גראב (באוויר)</td><td>🎮 RT / LT</td><td>Shift</td></tr>
-      <tr><td>סוגי גראב</td><td colspan="2">RT = Indy · LT = Tailgrab · שניהם = Nosegrab · גראב + סטיק שמאל ⬅ Melon · ➡ Stalefish · להחזיק הרבה = Tweaked</td></tr>
-      <tr><td>סוגי גריינד</td><td colspan="2">על המעקה + סטיק שמאל / חצים: ⬆ Nose Grind · ⬇ 5‑0 · ➡ Crooked · ⬅ Smith · מסתובבים 90° לפני המעקה = Boardslide</td></tr>
-      <tr><td>מנואל (על הקרקע)</td><td>להחזיק ⬇</td><td>Shift</td></tr>
-      <tr><td>Double / Triple פליפ</td><td colspan="2">ממשיכים להחזיק את הסטיק / המקש אחרי הפליפ = עוד סיבובים</td></tr>
-      <tr><td>וולרייד</td><td colspan="2">קופצים לאורך הקירות עם הגרפיטי בפארק ונוסעים על הקיר · קפיצה = Wallie</td></tr>
-      <tr><td>פאוורסלייד</td><td>🎮 B כשנוסעים מהר</td><td>↓ מהר</td></tr>
-    </table>
-    <p style="font-size:13px;margin:6px 0 0">🎮 שלט: סטיק שמאל = נסיעה · <b>סטיק ימני = קפיצה וכל הטריקים</b> · A (✕) דחיפה · B (◯) בלימה · Y (△) לרדת מהקרש וללכת / לעלות בחזרה (A = לרוץ) · חץ למעלה = הנקודה שלך · RT / LT גראב · Start להתחיל.
-    טיפ: נוחתים ישר <b>למנואל</b> וממשיכים לטריק הבא = קומבו ענק!</p>
-    </details>
-    <p style="font-size:14px"><b>📍 הנקודה שלך:</b> 🎮 חץ למעלה בשלט / <b>R</b> / כפתור 📍 בטלפון. לחיצה קצרה = חוזרים לנקודה (אם עוד לא קבעתם, למקום שבו התחלתם). להחזיק 4 שניות = קובעים נקודה חדשה איפה שאתם עומדים. <b>T</b> / 🎮 Back = לקפוץ למקום הבא במפה.</p>
-    <p style="font-size:14px">גריינד: נוחתים על מעקה או על קצה של לדג'. רמפה גדולה בצדדים: נוסעים אליה מהר וטסים למעלה.</p>
-    <div id="maps"><button type="button" class="mapb on" data-map="neo">🌃 ניאו 2099</button></div>
-    <div id="mapinfo"></div>
-    <div class="bar"><i id="loadbar"></i></div>
-    <div id="loadtxt">מכין את הקרש…</div>
-    <button id="go" disabled>יאללה, לרכוב!</button>
+  <div id="splash">
+    <div class="sp-glow"></div>
+    <div class="sp-logo">תותי סקייט</div>
+    <div class="sp-sub">NEO 2099</div>
+    <div class="sp-bar"><i id="loadbar"></i></div>
+    <div id="loadtxt">טוען…</div>
+    <button id="go" disabled hidden>יאללה</button>
+    <div id="maps" hidden><button type="button" class="mapb on" data-map="neo">neo</button></div><div id="mapinfo" hidden></div>
   </div>
 </div>
-
 <div class="over" id="end" hidden>
   <div class="card">
     <h1>זמן!</h1>
@@ -960,10 +931,10 @@ new GLTFLoader().load(MODEL_URL, gltf => {
   for (const c of Object.values(clips)) actions[c.name] = mixer.clipAction(c);
   for (const n of ['Push', 'Ollie', 'Land']) if (actions[n]) { actions[n].setLoop(THREE.LoopOnce); actions[n].clampWhenFinished = true; }
   play('Ride', 0);
-  $('loadbar').style.width = '100%'; $('loadtxt').textContent = 'תותי על הקרש!'; modelReady = true; updateGo(); $('go').focus();
+  setLoad('m', 1); modelReady = true; updateGo();
 }, e => {
   const mb = x => (x / 1048576).toFixed(1);
-  if (e.total) { $('loadbar').style.width = (e.loaded / e.total * 100) + '%'; $('loadtxt').textContent = `מכין את הקרש… ${mb(e.loaded)} מתוך ${mb(e.total)} MB`; }
+  if (e.total) setLoad('m', e.loaded / e.total);
 }, err => { $('loadtxt').textContent = 'לא הצלחתי לטעון את תותי. נסו לרענן את הדף.'; console.error(err); if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { modelReady = true; updateGo(); } });
 
 /* ================= sound ================= */
@@ -1206,16 +1177,27 @@ function start() {
 }
 $('go').addEventListener('click', start); $('again').addEventListener('click', start);
 let chosenMap = 'neo', modelReady = false;
-function updateGo() { $('go').disabled = !(modelReady && (chosenMap === 'peak' || NEO.state === 'ready')); }
+const LOADP = { m: 0, c: 0 };
+function setLoad(k, v) { LOADP[k] = clamp(v, 0, 1); $('loadbar').style.width = ((LOADP.m * 0.35 + LOADP.c * 0.65) * 100).toFixed(1) + '%'; }
+function updateGo() {
+  $('go').disabled = !(modelReady && (chosenMap === 'peak' || NEO.state === 'ready'));
+  // everything is in: start riding by itself and fade the loading screen away
+  if (!$('go').disabled && !running && !$('start').classList.contains('fade')) {
+    $('loadtxt').textContent = 'יאללה!'; setLoad('m', 1); setLoad('c', 1);
+    setTimeout(() => { start(); $('start').hidden = false; $('start').classList.add('fade'); setTimeout(() => { $('start').hidden = true; }, 800); }, 450);
+  }
+}
+// sound needs one touch / key press from the player (browser rule)
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { try { initAudio(); if (ac && ac.state === 'suspended') ac.resume(); } catch (e) {} }, { passive: true });
 document.querySelectorAll('#maps .mapb').forEach(b => b.addEventListener('click', () => {
   chosenMap = b.dataset.map;
   document.querySelectorAll('#maps .mapb').forEach(x => x.classList.toggle('on', x === b));
   $('mapinfo').textContent = chosenMap === 'neo' ? 'עיר סייברפאנק בשנת 2099: מתחילים על גג, צוללים ברמפת ענק לבול עמוק, ממשיכים לרחוב ולפריסטייל. יש גם ספירלה סביב מגדל ומסילה מגג לגג.' : '';
   if (chosenMap === 'neo') {
     if (NEO.state === 'none') {
-      $('loadbar').style.width = '0%'; $('loadtxt').textContent = 'טוען את העיר…';
-      loadNeo(p => { $('loadbar').style.width = (p * 100) + '%'; $('loadtxt').textContent = `טוען את העיר… ${Math.round(p * 100)}%`; }).then(() => {
-        $('loadbar').style.width = '100%';
+      $('loadtxt').textContent = 'טוען את העיר…';
+      loadNeo(p => { setLoad('c', p); $('loadtxt').textContent = `טוען את העיר… ${Math.round(p * 100)}%`; }).then(() => {
+        setLoad('c', 1);
         $('loadtxt').textContent = NEO.state === 'ready' ? 'העיר מוכנה!' : 'לא הצלחתי לטעון את העיר. נסו לרענן את הדף.';
         if (NEO.state === 'ready' && chosenMap === 'neo') setMap('neo');
         updateGo();
@@ -1321,6 +1303,20 @@ function railIsThin(g) {
   for (let k = 0; k <= 6 && !solid; k++) { const u = k / 6, x = g.a[0] + g.dx * u, z = g.a[1] + g.dz * u, hh = gh(g, u);
     for (const o of [0, 0.25, -0.25]) if (H(x + g.uz * o, z - g.ux * o) >= hh - 0.15) { solid = true; break; } }
   g.thin = !solid; g.thinMap = MAPID; return g.thin;
+}
+function isVoid(x, z) {
+  if (MAPID !== 'neo' || !NEO.grid) return false;
+  const g = NEO.grid, i = Math.round((x - g.x0) / g.res), j = Math.round((z - g.z0) / g.res);
+  if (i < 0 || j < 0 || i >= g.nx || j >= g.nz) return true;
+  return g.cnt[j * g.nx + i] === 0;
+}
+function voidGuard(px, pz) {
+  if (!isVoid(P.x, P.z)) return;
+  // slide along the edge if one axis is still fine, otherwise stop at the edge
+  if (!isVoid(P.x, pz)) { P.z = pz; P.vz = 0; }
+  else if (!isVoid(px, P.z)) { P.x = px; P.vx = 0; }
+  else { P.x = px; P.z = pz; P.vx = P.vz = 0; }
+  if (P.mode === 'ground' || P.mode === 'walk') { const [dx, dz] = dirOf(P.yaw); if (isVoid(P.x + dx * 0.5, P.z + dz * 0.5)) P.s *= 0.6; }
 }
 function railCollide(px, pz) {
   const R = P.mode === 'walk' ? 0.32 : 0.3;
@@ -1703,6 +1699,10 @@ function HneoRef(x, z, ref) {
   const g = NEO.grid, fx = (x - g.x0) / g.res, fz = (z - g.z0) / g.res, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
   const a = neoCell(i, j, ref), b = neoCell(i + 1, j, ref), c = neoCell(i, j + 1, ref), d = neoCell(i + 1, j + 1, ref);
   if (a >= BLOCK || b >= BLOCK || c >= BLOCK || d >= BLOCK) return neoCell(Math.round(fx), Math.round(fz), ref);
+  if (a <= HOLE || b <= HOLE || c <= HOLE || d <= HOLE) {          // next to an empty area: keep the ground flat up to its edge
+    const m = Math.max(a, b, c, d); if (m <= HOLE) return HOLE;
+    return ((a <= HOLE ? m : a) * (1 - u) + (b <= HOLE ? m : b) * u) * (1 - v) + ((c <= HOLE ? m : c) * (1 - u) + (d <= HOLE ? m : d) * u) * v;
+  }
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
 const Hneo = (x, z) => HneoRef(x, z, P.y);
@@ -1873,7 +1873,7 @@ function tick() {
       P.bail -= h; P.s *= 0.97;
       if (P.bail <= 0) { P.mode = 'ground'; P.s = 0; P.fakie = false; P.y = H(P.x, P.z); P.pitch = 0; board.rotation.set(0, 0, 0); boardPivot.rotation.set(0, 0, 0); boardPivot.position.set(0, 0.09, 0); riderG.rotation.set(0, 0, 0); riderG.position.set(0, DECK_TOP, 0); play('Ride', 0.2); }
     }
-    if (P.mode === 'walk' || P.mode === 'ground' || P.mode === 'air') railCollide(px0, pz0);
+    if (P.mode === 'walk' || P.mode === 'ground' || P.mode === 'air') { railCollide(px0, pz0); voidGuard(px0, pz0); }
   }
   applyFlick();
   if (done) P.s = Math.max(0, P.s - 6 * dt);
