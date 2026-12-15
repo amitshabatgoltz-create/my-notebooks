@@ -2403,7 +2403,12 @@ function presentSlides(root, startEl) {
 // שורה שלא נכנסת בסוף הדף מקבלת רווח למעלה עד הדף הבא. זה רק בתצוגה: clean() מוחק את זה בשמירה
 const pgSheets = document.createElement('div'); pgSheets.className = 'pg-sheets'; pgSheets.setAttribute('aria-hidden', 'true'); pageEl.prepend(pgSheets);
 let pgPushed = [], pgRaf = 0;
-function pgUnpush() { pgPushed.forEach(u => { u.style.marginTop = ''; if (!u.getAttribute('style')) u.removeAttribute('style'); }); pgPushed = []; }
+// (15.12.2026) כל שורה שהוזזה מסומנת ב-data-pp: Enter בסוף שורה כזו משכפל אותה עם הרווח, ובלי הסימון השורה החדשה
+// נשארה עם רווח של חצי דף – כל Enter הקפיץ לדף הבא ולמטה. לכן מנקים לפי הסימון בכל העורך, לא רק לפי הרשימה
+function pgUnpush() {
+  const ed = $('editor'), all = new Set([...pgPushed, ...ed.querySelectorAll('[data-pp]')]);
+  all.forEach(u => { u.style.marginTop = ''; u.removeAttribute('data-pp'); if (!u.getAttribute('style')) u.removeAttribute('style'); }); pgPushed = [];
+}
 function pgClear() { cancelAnimationFrame(pgRaf); pgUnpush(); pgSheets.innerHTML = ''; const ed = $('editor'); ed.style.minHeight = ''; ed.style.removeProperty('--pm'); if (!ed.getAttribute('style')) ed.removeAttribute('style'); }
 function pgSchedule() { if (curLayout() !== 'pages') return; cancelAnimationFrame(pgRaf); pgRaf = requestAnimationFrame(paginate); }
 function paginate() {
@@ -2432,7 +2437,7 @@ function paginate() {
       const target = (brk + 1) * P + M; brk = -1;
       if (t < target - .5) {
         const mt = parseFloat(getComputedStyle(u).marginTop) || 0;
-        u.style.marginTop = (mt + target - t) + 'px'; pgPushed.push(u);
+        u.style.marginTop = (mt + target - t) + 'px'; u.setAttribute('data-pp', ''); pgPushed.push(u);
         const t2 = u.getBoundingClientRect().top - top0;
         if (Math.abs(t2 - target) > .5) u.style.marginTop = (parseFloat(u.style.marginTop) + target - t2) + 'px';
         lastB = Math.max(lastB, target + h); note(u, target); continue;
@@ -2441,7 +2446,7 @@ function paginate() {
     // לא נכנס עד סוף הדף (או מתחיל בשוליים של הדף): עובר לראש הדף הבא. משהו גבוה מדף שלם נשאר במקום
     if (t + h > end + 1 && t > start + 1 && (h <= ph - 2 * M || t > end - 1)) {
       const target = (i + 1) * P + M, mt = parseFloat(getComputedStyle(u).marginTop) || 0;
-      u.style.marginTop = (mt + target - t) + 'px'; pgPushed.push(u);
+      u.style.marginTop = (mt + target - t) + 'px'; u.setAttribute('data-pp', ''); pgPushed.push(u);
       const t2 = u.getBoundingClientRect().top - top0;
       if (Math.abs(t2 - target) > .5) u.style.marginTop = (parseFloat(u.style.marginTop) + target - t2) + 'px';
       t = target;

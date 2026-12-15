@@ -4572,3 +4572,5 @@ html[data-theme="dark"] .han{border-color:rgba(246,199,68,.3);box-shadow:0 22px 
 @media (max-width:480px){.cf-types .ask-role small{display:none}}
 /* (14.12.2026, עמית) טבלה במחברת עם קווים/משבצות/נקודות: הקווים של הדף לא עוברים בתוך הטבלה */
 .page[data-bg] #editor table{background:var(--surface);position:relative}
+/* (15.12.2026) דפים: הדפדפן "מעגן" את הגלילה כשהשורות זזות בין דפים, וזה הקפיץ את המסך למטה בזמן כתיבה */
+html:has(#notebook:not(.hidden) .page[data-layout="pages"]),html:has(#notebook:not(.hidden) .page[data-layout="pages"]) body{overflow-anchor:none}
