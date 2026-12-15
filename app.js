@@ -10994,6 +10994,13 @@ function admActChart(c, list) {
   return `<div class="adm-bars adm-stack" role="img" aria-label="משתמשים פעילים לפי יום">${rows.map(r => `<div class="adm-bar" title="${esc(dayLabel(r.k))}: ${r.n} פעילים, מתוכם ${r.nw} חדשים">${r.n ? `<b>${r.n}</b>` : ''}<span class="adm-stk" style="height:${r.n ? Math.max(6, r.n / mx * 86) : 0}%"><i class="nw" style="flex:${r.nw}"></i><i style="flex:${r.n - r.nw}"></i></span></div>`).join('')}</div>${admDayAx(ks)}
     <div class="adm-legend"><span><i></i>חזרו</span><span><i class="nw"></i>נרשמו באותו יום</span></div>`;
 }
+// (15.12.2026, עמית) גרף זמן באתר לפי יום – כל המשתמשים יחד, מתחת לגרף הפעילים
+function admTimeChart(c, list) {
+  const ks = c.win, rows = ks.map(k => ({ k, m: Math.round(list.reduce((a, u) => a + admMinIn(u, [k]), 0)) }));
+  const mx = Math.max(1, ...rows.map(r => r.m));
+  const lbl = m => !m ? '' : (m / 60).toFixed(m < 600 ? 1 : 0).replace(/\.0$/, '');
+  return `<div class="adm-bars" role="img" aria-label="זמן באתר לפי יום">${rows.map(r => `<div class="adm-bar" title="${esc(dayLabel(r.k))}: ${fmtMinS(r.m)}">${r.m ? `<b>${lbl(r.m)}</b>` : ''}<i style="height:${r.m ? Math.max(6, r.m / mx * 86) : 0}%"></i></div>`).join('')}</div>${admDayAx(ks)}`;
+}
 // (3.12.2026, אבא) שיא זמן באתר ביום – כל המשתמשים יחד. days נשמר רק 21 יום, אז השיא נשמר אצל המנהל ב-users/<uid>/meta/admRec {m, k, pop}
 const admRecDoc = () => doc(db, 'users', me.uid, 'meta', 'admRec');
 function admRecCalc(c, list, rec) {
@@ -11086,7 +11093,8 @@ function admDash(c, list, rec) {
         <p class="muted-s">${c.risk.length ? `${c.risk.length} בסיכון לעזוב · ` : ''}${c.noNb.length} בלי מחברת</p>
         <button type="button" class="link" data-go="today" data-sec="">מה קורה היום</button></div>
     </div>
-    <div class="card"><h3>משתמשים פעילים בכל יום</h3>${admActChart(c, list)}<p class="muted-s">פעיל = נכנס לאתר באותו יום. נספר מ-12 בנובמבר, עד 3 שבועות אחורה.</p></div>`;
+    <div class="card"><h3>משתמשים פעילים בכל יום</h3>${admActChart(c, list)}<p class="muted-s">פעיל = נכנס לאתר באותו יום. נספר מ-12 בנובמבר, עד 3 שבועות אחורה.</p></div>
+    <div class="card"><h3>שעות שימוש בכל יום</h3>${admTimeChart(c, list)}<p class="muted-s">כמה שעות כל המשתמשים היו באתר יחד באותו יום (מספר = שעות). מעבר עם העכבר מראה את הזמן המדויק.</p></div>`;
 }
 const fmtMinS = m => !m ? '0' : m < 60 ? `${m} דק׳` : `${Math.floor(m / 60)}:${pad(m % 60)} שע׳`;
 function admAnalysis(c, list) {
