@@ -213,6 +213,7 @@ onAuthStateChanged(auth, user => {
   if (unsubSh) { unsubSh(); unsubSh = null; } stopSharedWatch();
   if (typeof unsubAct !== 'undefined' && unsubAct) { unsubAct(); unsubAct = null; }
   if (typeof unsubActs !== 'undefined' && unsubActs) { unsubActs(); unsubActs = null; acts = []; }
+  if (unsubTT) { unsubTT(); unsubTT = null; } timetable = { days: {} }; ttReady = false; evReady = false; classData = null;   // מחשב משותף: שום דבר של הילד הקודם לא עובר לחשבון הבא
   me = user; phUser(user);
   if (!shareParam && user) { try { const ps = sessionStorage.getItem('pendingShare'); if (ps) { sessionStorage.removeItem('pendingShare'); shareParam = ps; history.replaceState(null, '', '?s=' + ps); } } catch {} }
   if (shareParam) { openShare(shareParam); }
@@ -3768,6 +3769,23 @@ function schoolPaint() {
 // ===== הכיתה שלי (26.11.2026, רעיון של עמית) =====
 // השרת (classInfo) מחזיר רק מספרים והצעות – לא שמות ולא מי העלה (כל אחד יכול לכתוב שהוא בכיתה). הצעה רק כש-3 מהכיתה מסכימים.
 // מערכת שעות של הכיתה – רק למי שאין לו; מבחנים של הכיתה – רק מה שעוד אין ביומן. פעם ביום (localStorage cls:<uid>)
+// (22.12.2026, עמית) חוגים הם פרטיים: ילד שכתב חוג בתוך מערכת השעות (או ביומן) – זה לא עובר לשאר הכיתה.
+// לא משתפים: שמות של חוגים, ושיעורים שמתחילים ב-16:00 ואחרי. אותן פונקציות בשרת (functions/index.js) ובאתר (app.js) – לשנות בשניהם.
+const ACT_WORD = /(^| )[בהול]{0,2}(חוג(?! ה(סרטן|גדי|קוטב))|חוגים|אימון|אימוני|אימונים|כדורגל|כדורסל|כדורעף|כדוריד|קט ?רגל|טניס|פאדל|שחיי?ה|גודו|קראטה|קרטה|קפוארה|טאקוונדו|טקוונדו|אגרוף|קיקבוקס|קרב מגע|גיו ?גיטסו|גלישה|סקייט|סקייטבורד|פארקור|רכיבה|התעמלות אומנותית|התעמלות קרקע|אקרובטיקה|צופים|תנועת נוער|בני עקיבא|נוער העובד|בלט|ריקוד|ריקודים|היפ ?הופ|פסנתר|גיטרה|כינור|תופים|שיעור פרטי|שיעורים פרטיים|מורה פרטית?)(?= |$)/;
+const isActName = v => ACT_WORD.test(String(v || '').replace(/["'״׳`]/g, '').replace(/[\-–—־.,():]/g, ' ').replace(/\s+/g, ' ').trim());
+const ttLate = t => { const m = /(\d{1,2})[:.]?(\d{2})?/.exec(String(t || '')); if (!m) return false; let h = +m[1]; if (h >= 1 && h <= 6) h += 12; return h >= 16; };
+function ttNoActs(t) {
+  if (!t || !t.days) return t;
+  const st = t.start === 0 ? 0 : 1, times = {}, days = {}; let max = -1;
+  for (let i = 0; i < 6; i++) {
+    const row = (t.days[i] || []).map((v, r) => ttLate((t.times || {})[r + st]) ? '' : String(v || '').split(' / ').filter(x => x && !isActName(x)).join(' / '));
+    while (row.length && !row[row.length - 1]) row.pop();
+    days[i] = row; max = Math.max(max, row.length - 1);
+  }
+  Object.entries(t.times || {}).forEach(([k, v]) => { if (+k - st <= max) times[k] = v; });
+  return max < 0 ? null : { ...t, days, times };
+}
+const clsClean = d => d && { ...d, tt: ttNoActs(d.tt) || null, tests: (d.tests || []).filter(t => !isActName(t.title)) };
 let classData = null;
 const clsK = t => String(t || '').replace(/["'״׳`\-–.,()]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().replace(/^(מבחן|בוחן|מבדק|בחינה|test|quiz)( ב| ב-| ב)?\s*/, '').replace(/^ב/, '').trim();
 const ttEmptyNow = () => !Object.values((timetable && timetable.days) || {}).some(a => Array.isArray(a) && a.some(Boolean));
@@ -3776,10 +3794,10 @@ const classTestsNew = () => ((classData && classData.tests) || []).filter(t => !
 async function classLoad(force) {
   if (!me || !school || !school.g) { classData = null; classPaint(); return; }
   const day = usageDay(), c = schLs('cls');
-  if (!force && c && c.day === day && c.key === school.n + school.g + school.k && Date.now() - (c.t || 0) < 6e5) { classData = c.d; classPaint(); return; }   // (27.11.2026, עמית) בכל כניסה בודקים מחדש – רק אם עברו 10 דקות מהבדיקה הקודמת
+  if (!force && c && c.day === day && c.key === school.n + school.g + school.k && Date.now() - (c.t || 0) < 6e5) { classData = clsClean(c.d); classPaint(); return; }   // (27.11.2026, עמית) בכל כניסה בודקים מחדש – רק אם עברו 10 דקות מהבדיקה הקודמת
   try {
     const r = await httpsCallable(getFunctions(fb, 'europe-west1'), 'classInfo', { timeout: 30000 })({});
-    classData = r.data && r.data.ok ? r.data : null; schLs('cls', { day, t: Date.now(), key: school.n + school.g + school.k, d: classData });
+    classData = r.data && r.data.ok ? clsClean(r.data) : null; schLs('cls', { day, t: Date.now(), key: school.n + school.g + school.k, d: classData });
   } catch (e) { console.warn('classInfo', e && e.message); }
   classPaint(); classAutoSync();
 }
@@ -3808,6 +3826,14 @@ async function classAutoSync() {
         track('class_tt_auto', { first: first ? 1 : 0 });
       }
     }
+    if (timetable.fromClass && !ttEmptyNow()) {   // חוג של ילד אחר שכבר נכנס פעם עם המערכת של הכיתה – יורד
+      const c = ttNoActs(timetable) || { days: {}, times: {} }, all = t => JSON.stringify([0, 1, 2, 3, 4, 5].map(i => (t.days[i] || []).filter(Boolean)));
+      if (all(c) !== all(timetable)) {
+        const nt = { days: c.days, start: timetable.start === 0 ? 0 : 1, times: c.times || {}, fromClass: true, clsSig: timetable.clsSig || '' };
+        await setDoc(ttDoc(), { ...nt, updatedAt: Date.now() }); timetable = nt;
+      }
+    }
+    for (const e of events.filter(e => e.fromClass && !e.done && isActName(e.title))) await deleteDoc(evDoc(e.id)).catch(() => {});
     const tk = todayKey();
     if (!events.some(e => e.type === 'test' && !e.fromClass && e.date >= tk)) {
       let sync = {}; try { const sn = await getDoc(clsSyncDoc()); sync = sn.exists() ? sn.data() : {}; } catch {}
@@ -6357,6 +6383,7 @@ async function timetableDialog(fromFile) {
     const has = ttSubjects().length > 0; let start = timetable.start === 0 ? 0 : 1;
     d.innerHTML = `<h3>מערכת שעות</h3>
       <p class="muted-s">כשתכתוב "ש״ב במתמטיקה" בלי תאריך, האתר ישים את זה ליום של השיעור הבא במתמטיקה.</p>
+      <p class="muted-s">כאן כותבים רק שיעורים של בית הספר, כי המערכת עוזרת גם לילדים אחרים בכיתה. חוגים מוסיפים ב"החוגים שלי", ורק אתה רואה אותם.</p>
       <button type="button" class="tt-up${has ? ' small' : ''}" id="ttPhoto"><span class="ic"><svg aria-hidden="true"><use href="#i-camera"/></svg></span><b>${has ? 'להעלות תמונה חדשה של המערכת' : 'העלאת תמונה של המערכת'}</b><span>צילום מסך, צילום של הדף או PDF. ה־AI ימלא את הכל לבד</span></button>
       <p class="tt-status" id="ttStatus"></p>
       <input type="file" id="ttFile" accept="image/*,application/pdf" hidden>

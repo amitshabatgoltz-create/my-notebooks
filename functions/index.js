@@ -633,6 +633,22 @@ const CLASS_MIN = 1;
 const CLASS_EXTRA_UIDS = ['1FmPHPqWRagZgQsStA5ux3B1Zbm1'];
 const clsNorm = t => String(t || '').replace(/["'״׳`\-–.,()]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 const testKey = t => clsNorm(t).replace(/^(מבחן|בוחן|מבדק|בחינה|test|quiz)( ב| ב-| ב)?\s*/, '').replace(/^ב/, '').trim();
+// (22.12.2026, עמית) חוגים הם פרטיים: ילד שכתב חוג בתוך מערכת השעות (או ביומן) – זה לא עובר לשאר הכיתה.
+// לא משתפים: שמות של חוגים, ושיעורים שמתחילים ב-16:00 ואחרי. אותן פונקציות בשרת (functions/index.js) ובאתר (app.js) – לשנות בשניהם.
+const ACT_WORD = /(^| )[בהול]{0,2}(חוג(?! ה(סרטן|גדי|קוטב))|חוגים|אימון|אימוני|אימונים|כדורגל|כדורסל|כדורעף|כדוריד|קט ?רגל|טניס|פאדל|שחיי?ה|גודו|קראטה|קרטה|קפוארה|טאקוונדו|טקוונדו|אגרוף|קיקבוקס|קרב מגע|גיו ?גיטסו|גלישה|סקייט|סקייטבורד|פארקור|רכיבה|התעמלות אומנותית|התעמלות קרקע|אקרובטיקה|צופים|תנועת נוער|בני עקיבא|נוער העובד|בלט|ריקוד|ריקודים|היפ ?הופ|פסנתר|גיטרה|כינור|תופים|שיעור פרטי|שיעורים פרטיים|מורה פרטית?)(?= |$)/;
+const isActName = v => ACT_WORD.test(String(v || '').replace(/["'״׳`]/g, '').replace(/[\-–—־.,():]/g, ' ').replace(/\s+/g, ' ').trim());
+const ttLate = t => { const m = /(\d{1,2})[:.]?(\d{2})?/.exec(String(t || '')); if (!m) return false; let h = +m[1]; if (h >= 1 && h <= 6) h += 12; return h >= 16; };
+function ttNoActs(t) {
+  if (!t || !t.days) return t;
+  const st = t.start === 0 ? 0 : 1, times = {}, days = {}; let max = -1;
+  for (let i = 0; i < 6; i++) {
+    const row = (t.days[i] || []).map((v, r) => ttLate((t.times || {})[r + st]) ? '' : String(v || '').split(' / ').filter(x => x && !isActName(x)).join(' / '));
+    while (row.length && !row[row.length - 1]) row.pop();
+    days[i] = row; max = Math.max(max, row.length - 1);
+  }
+  Object.entries(t.times || {}).forEach(([k, v]) => { if (+k - st <= max) times[k] = v; });
+  return max < 0 ? null : { ...t, days, times };
+}
 exports.classInfo = onCall({ region: 'europe-west1', timeoutSeconds: 30 }, async req => {
   const uid = req.auth && req.auth.uid; if (!uid) throw new HttpsError('unauthenticated', 'login');
   const me = (await db.doc(`users/${uid}/meta/school`).get()).data();
@@ -648,8 +664,16 @@ exports.classInfo = onCall({ region: 'europe-west1', timeoutSeconds: 30 }, async
   const out = { ok: true, grade: grade.length, cls: cls.length, k: me.k || 0, tt: null, tests: [] };
   if (cls.length < CLASS_MIN) return out;
   // מערכת שעות: לכל יום ושעה – המקצוע שרוב הכיתה כתבו (רק מי שיש לו מערכת)
-  const tts = (await Promise.all(cls.map(d => db.doc(`users/${d.id}/meta/timetable`).get().catch(() => null))))
-    .map(x => x && x.exists ? x.data() : null).filter(t => t && !t.fromClass && t.days && Object.values(t.days).some(a => Array.isArray(a) && a.some(Boolean)))
+  // וגם מוציאים כל מה שהילד עצמו שמר ב"החוגים שלי" (חוץ ממקצוע רגיל, למשל תגבור במתמטיקה)
+  const SUBJ = /מתמטיקה|אנגלית|עברית|לשון|ספרות|תנך|מדע|פיזיקה|כימיה|ביולוגיה|היסטוריה|אזרחות|גאוגרפיה|גיאוגרפיה|ערבית|מחשבים|חינוך/;
+  const tts = (await Promise.all(cls.map(async d => {
+    const [x, a] = await Promise.all(['timetable', 'activities'].map(k => db.doc(`users/${d.id}/meta/${k}`).get().catch(() => null)));
+    if (!x || !x.exists) return null;
+    const own = new Set(((a && a.exists && a.data().items) || []).map(i => clsNorm(i && i.n)).filter(n => n && !SUBJ.test(n.replace(/ /g, ''))));
+    const t = ttNoActs(x.data()); if (!t || !t.days) return null;
+    const days = {}; for (let i = 0; i < 6; i++) days[i] = (t.days[i] || []).map(v => String(v || '').split(' / ').filter(p => !own.has(clsNorm(p))).join(' / '));
+    return { ...t, days };
+  }))).filter(t => t && !t.fromClass && t.days && Object.values(t.days).some(a => Array.isArray(a) && a.some(Boolean)))
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   if (tts.length >= CLASS_MIN) {
     const days = {}; let slots = 0, agree = 0;
@@ -658,7 +682,9 @@ exports.classInfo = onCall({ region: 'europe-west1', timeoutSeconds: 30 }, async
       for (let j = 0; j < len; j++) {
         const c = {}; tts.forEach(t => { const v = String((t.days[i] || [])[j] || '').trim(); if (v) c[clsNorm(v)] = c[clsNorm(v)] ? { n: c[clsNorm(v)].n + 1, v: c[clsNorm(v)].v } : { n: 1, v }; });
         const best = Object.values(c).sort((a, b) => b.n - a.n)[0];   // sort יציב: בתיקו – מהמערכת החדשה ביותר
-        if (best) { slots++; if (best.n >= CLASS_MIN) { agree++; row[j] = best.v.slice(0, 40); } else row[j] = ''; } else row[j] = '';
+        const filled = Object.values(c).reduce((s, x) => s + x.n, 0);
+        if (best && !(tts.length >= 3 && best.n === 1 && filled === 1)) { slots++;   // רק ילד אחד כתב שם משהו ולכל השאר ריק – זה פרטי שלו
+          if (best.n >= CLASS_MIN) { agree++; row[j] = best.v.slice(0, 40); } else row[j] = ''; } else row[j] = '';
       }
       while (row.length && !row[row.length - 1]) row.pop();
       days[i] = row;
@@ -673,7 +699,7 @@ exports.classInfo = onCall({ region: 'europe-west1', timeoutSeconds: 30 }, async
   const today = new Date(Date.now() + 10800000).toISOString().slice(0, 10);
   const evs = await Promise.all(cls.map(d => db.collection(`users/${d.id}/events`).where('date', '>=', today).limit(120).get().catch(() => null)));
   const by = {};
-  evs.forEach((s2, idx) => { if (!s2) return; const seen = new Set(); s2.forEach(e => { const x = e.data(); if (x.type !== 'test' || x.fromClass) return; const k = x.date + '|' + testKey(x.title); if (!x.date || !testKey(x.title) || seen.has(k)) return; seen.add(k); const b = by[k] || (by[k] = { n: 0, date: x.date, titles: {}, time: {} }); b.n++; b.titles[x.title] = (b.titles[x.title] || 0) + 1; if (x.time) b.time[x.time] = (b.time[x.time] || 0) + 1; }); });
+  evs.forEach((s2, idx) => { if (!s2) return; const seen = new Set(); s2.forEach(e => { const x = e.data(); if (x.type !== 'test' || x.fromClass || isActName(x.title)) return; const k = x.date + '|' + testKey(x.title); if (!x.date || !testKey(x.title) || seen.has(k)) return; seen.add(k); const b = by[k] || (by[k] = { n: 0, date: x.date, titles: {}, time: {} }); b.n++; b.titles[x.title] = (b.titles[x.title] || 0) + 1; if (x.time) b.time[x.time] = (b.time[x.time] || 0) + 1; }); });
   out.tests = Object.values(by).filter(b => b.n >= CLASS_MIN).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 60)
     .map(b => ({ title: Object.entries(b.titles).sort((a, c) => c[1] - a[1])[0][0].slice(0, 80), date: b.date, time: (Object.entries(b.time).sort((a, c) => c[1] - a[1])[0] || [''])[0] }));
   return out;
