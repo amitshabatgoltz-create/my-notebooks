@@ -12266,6 +12266,14 @@ async function streakLoad() {
     else if (r.fresh) setTimeout(() => streakNudge(), 2500);
   } catch (e) { console.warn('streak', e && e.message); }
 }
+// (23.12.2026, עמית) הרצף נבדק רק כשהדף נטען, אז דף שנשאר פתוח ברקע הראה מספר ישן גם אחרי שבועיים. עכשיו כשחוזרים לדף ביום חדש – בודקים שוב מול השרת
+let streakAgainAt = 0;
+function streakAgain() {
+  if (!me || !dStreak || dStreak.last === usageDay() || document.visibilityState !== 'visible' || Date.now() - streakAgainAt < 30000) return;
+  streakAgainAt = Date.now(); streakLoad();
+}
+addEventListener('visibilitychange', streakAgain); addEventListener('focus', streakAgain); addEventListener('pageshow', streakAgain);
+addEventListener('pointerdown', streakAgain, { passive: true, capture: true });
 function streakPaint() {
   const st = $('ccStreak'); if (st) { st.classList.toggle('hidden', !dStreak); $('streakN').textContent = dStreak ? dStreak.n || 0 : 0; if (dStreak) { $('chalkBtn').classList.remove('hidden'); $('chalkBtn').title = `${dStreak.n} ימים ברצף`; } }
   const el = $('homeStreak'); if (!el) return;   // הכרטיס במסך הבית הוסר (עמית: הרצף עובר ללוח הקטן למעלה, ליד הלומיקס)
