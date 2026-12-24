@@ -89,9 +89,18 @@ function ensureAppCheck() {
 // (24.12.2026) השרת דחה בקשה כי הגיעה בלי אישור App Check (או שהכניסה פגה): משיגים אישור חדש, ומי שקרא לנו מנסה שוב פעם אחת.
 // אם גם עכשיו אין אישור – שגיאה ברורה (app-check), במקום "נסה שוב בעוד דקה"
 const acRejected = e => !!me && /unauthenticated/i.test(String(e && e.code || '') + ' ' + String(e && e.message || ''));
+// כשהרשת חוסמת את reCAPTCHA, getToken לא חוזר אף פעם – לכן מחכים עד 8 שנ׳
+const acIn = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000))]);
+let acBadAt = 0;   // מתי ראינו שאין אישור (רשת חסומה) – ל-5 דקות הולכים ישר בדרך בלי האישור
+async function acHave() {
+  if (Date.now() - acBadAt < 300000) return false;
+  await appCheckReady;
+  try { if (!acInst) throw new Error('not-loaded'); await acIn(acMod.getToken(acInst)); return true; }
+  catch (e) { console.warn('App Check', e); acBadAt = Date.now(); track('ai_appcheck_fail', { code: String(e && e.code || e && e.message || '').slice(0, 60) }); return false; }
+}
 async function acRenew() {
   ensureAppCheck(); await appCheckReady;
-  try { if (!acInst) throw new Error('not-loaded'); await acMod.getToken(acInst, true); }
+  try { if (!acInst) throw new Error('not-loaded'); await acIn(acMod.getToken(acInst, true)); }
   catch (e) { console.warn('App Check', e); track('ai_appcheck_fail', { code: String(e && e.code || e && e.message || '').slice(0, 60) }); throw new Error('app-check: ' + String(e && e.code || 'not-loaded')); }
   await me?.getIdToken(true);
 }
@@ -3473,7 +3482,18 @@ function aiModel(name, generationConfig) {
   return { generateContent: async (...a) => (await real()).generateContent(...a), generateContentStream: async (...a) => (await real()).generateContentStream(...a) };
 }
 // מתנהג כמו המודל של Firebase AI (generateContent / generateContentStream), אבל דרך השרת
-const aiSend = async b => { await appCheckReady; try { return await aiCall(b); } catch (e) { if (!acRejected(e)) throw e; await acRenew(); return aiCall(b); } };
+// בלי אישור App Check (למשל ברשת של בית הספר): פונים ישר לשרת עם הכניסה של המשתמש. השרת נותן ככה מכסה קטנה (NOAPP_DAY)
+async function aiDirect(b) {
+  const r = await fetch(`https://europe-west1-${firebaseConfig.projectId}.cloudfunctions.net/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await me.getIdToken() }, body: JSON.stringify({ data: b }), signal: AbortSignal.timeout?.(300000) });
+  const j = await r.json().catch(() => ({}));
+  if (j.error || !r.ok) { const m = String(j.error?.message || 'HTTP ' + r.status); throw Object.assign(new Error(/^unauthenticated$/i.test(m) ? 'app-check: blocked' : m), { code: 'functions/' + String(j.error?.status || 'internal').toLowerCase().replace(/_/g, '-') }); }
+  return { data: j.result };
+}
+const aiSend = async b => {
+  if (!await acHave()) return aiDirect(b);
+  try { return await aiCall(b); }
+  catch (e) { if (!acRejected(e)) throw e; try { await acRenew(); } catch { acBadAt = Date.now(); return aiDirect(b); } return aiCall(b); }
+};
 function aiServerModel(name, cfg) {
   if (!aiCall) aiCall = httpsCallable(getFunctions(fb, 'europe-west1'), 'ai', { timeout: 300000 });
   // Gemini 3.5 Flash-Lite מתעלם מ-thinkingBudget וחושב "מינימום" כברירת מחדל. מתרגמים לרמה שהוא כן מבין (השרת מעביר אותה, ואם המודל לא מקבל – חוזר לישן)
@@ -3486,12 +3506,15 @@ function aiServerModel(name, cfg) {
     async generateContent(parts) { aiLastSrc = []; const b = body(parts), r = await aiSend(b); aiLastSrc = (r.data && r.data.src) || []; return { response: chunk(r.data || {}) }; },
     async generateContentStream(parts) {
       aiLastSrc = [];
-      const b = body(parts); await appCheckReady; let cur = await aiCall.stream(b);
+      const b = body(parts);
+      const direct = async () => { const d = (await aiDirect(b)).data || {}; aiLastSrc = d.src || []; return chunk(d); };
+      if (!await acHave()) { const c = await direct(); return { stream: (async function* () { yield c; })() }; }
+      let cur = await aiCall.stream(b);
       return { stream: (async function* () {
         for (let again = false; ; again = true) {
           let got = false; cur.data.catch(() => {});
           try { for await (const c of cur.stream) { got = true; yield chunk(c || {}); } break; }
-          catch (e) { if (got || again || !acRejected(e)) throw e; await acRenew(); cur = await aiCall.stream(b); }
+          catch (e) { if (got || again || !acRejected(e)) throw e; try { await acRenew(); } catch { acBadAt = Date.now(); yield await direct(); return; } cur = await aiCall.stream(b); }
         }
         try { const d = await cur.data; aiLastSrc = (d && d.src) || []; } catch {}
       })() };
@@ -3632,6 +3655,7 @@ function showAiError(e, title = 'לא הצלחתי ליצור סיכום') {
   else if (msg === 'empty') why = 'לא חזרה תשובה. נסה שוב, או צילום ברור יותר.';
   else if (/api-not-enabled|not been used|disabled|PERMISSION_DENIED|403/i.test(msg)) why = 'צריך להפעיל את AI Logic בפרויקט ה-Firebase (ראה README, שלב 7).';
   else if (/app.?check|appcheck|attestation/i.test(msg)) why = recaptchaSiteKey && !recaptchaSiteKey.startsWith('PASTE') ? 'Firebase עדיין לא מזהה את האתר (App Check). בדוק שמפתח ה-reCAPTCHA נשמר ב-App Check ← Apps, וחכה כמה דקות.' : 'צריך להגדיר App Check עם reCAPTCHA כדי שהסיכום יעבוד (ראה README, שלב 7).';
+  else if (/noapp-limit/.test(msg)) why = 'ברשת הזאת (למשל בבית הספר) יש מכסה קטנה יותר, והיא נגמרה להיום. ברשת אחרת אפשר להמשיך.';
   else if (/site-cap/.test(msg)) why = 'ה-AI הגיע לתקרה היומית של כל האתר. מחר בבוקר אפשר שוב. השימוש לא נספר לך.';
   else if (/site-busy|gemini-quota/.test(msg)) why = 'ה-AI עמוס עכשיו – הרבה תלמידים משתמשים בבת אחת. נסה שוב בעוד דקה. השימוש לא נספר לך.';
   else if (/daily-limit/.test(msg)) why = 'הגעת למקסימום השימושים ב-AI להיום. מחר אפשר שוב.';
@@ -10179,6 +10203,7 @@ function chatWhy(e) {
   else if (e && e.blocked === 'RECITATION') why = 'Gemini עצר את התשובה כי היא מעתיקה טקסט מוגן, וזה קורה לפעמים עם חומר מספר. נסה לבקש הסבר במילים אחרות, או להדביק חלק קטן יותר.';
   else if (e && /MALFORMED|UNEXPECTED/.test(e.blocked || '')) why = 'Gemini התבלבל בתשובה הזאת. נסה לשלוח שוב, זה בדרך כלל עובר בפעם השנייה.';
   else if (e && e.blocked) why = 'Gemini סירב לענות על הטקסט הזה. נסה לנסח אחרת, או להדביק חלק קטן יותר.';
+  else if (/noapp-limit/.test(m)) why = 'ברשת הזאת (למשל בבית הספר) יש מכסה קטנה יותר, והיא נגמרה להיום. ברשת אחרת אפשר להמשיך.';
   else if (/site-cap/.test(m)) why = 'העוזר הגיע לתקרה היומית של כל האתר. מחר בבוקר אפשר שוב. ההודעה לא נספרה לך.';
   else if (/site-busy|gemini-quota/.test(m)) why = 'העוזר עמוס עכשיו – הרבה תלמידים שואלים בבת אחת. נסה שוב בעוד דקה. ההודעה לא נספרה לך.';
   else if (/daily-limit/.test(m)) why = 'נגמרו ההודעות לעוזר להיום. מחר אפשר שוב.';
