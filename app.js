@@ -80,11 +80,20 @@ const track = (name, params) => { try { if (analytics && anMod) anMod.logEvent(a
 const phUser = u => { try { const P = window.posthog; if (!P) return; if (u) P.identify(u.uid); else if (P.get_property?.('$user_state') === 'identified') P.reset(); } catch {} }; // reset רק ביציאה מחשבון – לא בכל כניסה של אורח (זה פיצל כל ביקור לכמה ביקורים קצרים)
 // App Check: מוכיח ל-Firebase שהבקשות לבינה המלאכותית מגיעות מהאתר שלנו (נדרש לסיכום למבחן)
 // נטען רק כשצריך (מחובר / לוחץ להתחבר / מחברת משותפת), כדי שמי שרק מנסה את הדוגמה לא יוריד כמעט 1MB
-let appCheckOn = false, appCheckReady = Promise.resolve();
+let appCheckOn = false, acMod = null, acInst = null, appCheckReady = Promise.resolve();
 function ensureAppCheck() {
   if (appCheckOn || !recaptchaSiteKey || recaptchaSiteKey.startsWith('PASTE')) return; appCheckOn = true;
-  appCheckReady = import('https://www.gstatic.com/firebasejs/13.1.0/firebase-app-check.js').then(m => m.initializeAppCheck(fb, { provider: new m.ReCaptchaEnterpriseProvider(recaptchaSiteKey), isTokenAutoRefreshEnabled: true }))
-    .catch(e => console.error('App Check', e));
+  appCheckReady = import('https://www.gstatic.com/firebasejs/13.1.0/firebase-app-check.js').then(m => { acMod = m; acInst = m.initializeAppCheck(fb, { provider: new m.ReCaptchaEnterpriseProvider(recaptchaSiteKey), isTokenAutoRefreshEnabled: true }); })
+    .catch(e => { appCheckOn = false; console.error('App Check', e); });   // לא נטען (רשת חלשה) – הפעם הבאה מנסה שוב
+}
+// (24.12.2026) השרת דחה בקשה כי הגיעה בלי אישור App Check (או שהכניסה פגה): משיגים אישור חדש, ומי שקרא לנו מנסה שוב פעם אחת.
+// אם גם עכשיו אין אישור – שגיאה ברורה (app-check), במקום "נסה שוב בעוד דקה"
+const acRejected = e => !!me && /unauthenticated/i.test(String(e && e.code || '') + ' ' + String(e && e.message || ''));
+async function acRenew() {
+  ensureAppCheck(); await appCheckReady;
+  try { if (!acInst) throw new Error('not-loaded'); await acMod.getToken(acInst, true); }
+  catch (e) { console.warn('App Check', e); track('ai_appcheck_fail', { code: String(e && e.code || e && e.message || '').slice(0, 60) }); throw new Error('app-check: ' + String(e && e.code || 'not-loaded')); }
+  await me?.getIdToken(true);
 }
 try { if (Object.keys(localStorage).some(k => k.startsWith('firebase:authUser:')) || new URLSearchParams(location.search).has('s')) ensureAppCheck(); } catch { ensureAppCheck(); }
 const auth = getAuth(fb);
@@ -3464,6 +3473,7 @@ function aiModel(name, generationConfig) {
   return { generateContent: async (...a) => (await real()).generateContent(...a), generateContentStream: async (...a) => (await real()).generateContentStream(...a) };
 }
 // מתנהג כמו המודל של Firebase AI (generateContent / generateContentStream), אבל דרך השרת
+const aiSend = async b => { await appCheckReady; try { return await aiCall(b); } catch (e) { if (!acRejected(e)) throw e; await acRenew(); return aiCall(b); } };
 function aiServerModel(name, cfg) {
   if (!aiCall) aiCall = httpsCallable(getFunctions(fb, 'europe-west1'), 'ai', { timeout: 300000 });
   // Gemini 3.5 Flash-Lite מתעלם מ-thinkingBudget וחושב "מינימום" כברירת מחדל. מתרגמים לרמה שהוא כן מבין (השרת מעביר אותה, ואם המודל לא מקבל – חוזר לישן)
@@ -3473,11 +3483,18 @@ function aiServerModel(name, cfg) {
   const body = parts => ({ kind: aiKindNow, search: aiSearchNow, ...(aiUrlsNow ? { urls: true } : {}), model: name, cfg: cfg || {}, parts: parts.map(p => typeof p === 'string' ? { text: p } : p) });
   const chunk = c => ({ text: () => c.t || '', candidates: c.f ? [{ finishReason: c.f }] : [], promptFeedback: c.b ? { blockReason: c.b } : undefined });
   return {
-    async generateContent(parts) { aiLastSrc = []; await appCheckReady; const r = await aiCall(body(parts)); aiLastSrc = (r.data && r.data.src) || []; return { response: chunk(r.data || {}) }; },
+    async generateContent(parts) { aiLastSrc = []; const b = body(parts), r = await aiSend(b); aiLastSrc = (r.data && r.data.src) || []; return { response: chunk(r.data || {}) }; },
     async generateContentStream(parts) {
       aiLastSrc = [];
-      await appCheckReady; const { stream, data } = await aiCall.stream(body(parts));
-      return { stream: (async function* () { for await (const c of stream) yield chunk(c || {}); try { const d = await data; aiLastSrc = (d && d.src) || []; } catch {} })() };
+      const b = body(parts); await appCheckReady; let cur = await aiCall.stream(b);
+      return { stream: (async function* () {
+        for (let again = false; ; again = true) {
+          let got = false; cur.data.catch(() => {});
+          try { for await (const c of cur.stream) { got = true; yield chunk(c || {}); } break; }
+          catch (e) { if (got || again || !acRejected(e)) throw e; await acRenew(); cur = await aiCall.stream(b); }
+        }
+        try { const d = await cur.data; aiLastSrc = (d && d.src) || []; } catch {}
+      })() };
     },
   };
 }
@@ -3610,6 +3627,7 @@ function showAiError(e, title = 'לא הצלחתי ליצור סיכום') {
   else if (/deadline|timeout|timed out/i.test(msg + code)) why = 'זה לקח יותר מדי זמן. נסה תמונה אחת בכל פעם, או מצב "מהיר".';
   else if (/failed to fetch|network|unavailable|offline/i.test(msg + code) || (typeof navigator !== 'undefined' && navigator.onLine === false)) why = 'אין חיבור טוב לאינטרנט. בדוק את החיבור ונסה שוב.';
   else if (/gemini-credits|prepayment|credits? (are )?depleted/i.test(msg)) why = 'נגמר הקרדיט של Gemini באתר. זה יחזור לעבוד אחרי שמנהל האתר יטען קרדיט.';
+  else if (/^app-check/.test(msg)) why = 'הדפדפן לא הצליח לאשר שהבקשה מגיעה מהאתר, ולכן ה-AI לא ענה. תרענן את הדף ונסה שוב. אם זה חוזר, כבה חוסם פרסומות או נסה רשת אחרת. השימוש לא נספר לך.';
   else if (/unauthenticated|login/i.test(msg + code)) why = 'צריך להתחבר מחדש לחשבון. רענן את הדף ונסה שוב.';
   else if (msg === 'empty') why = 'לא חזרה תשובה. נסה שוב, או צילום ברור יותר.';
   else if (/api-not-enabled|not been used|disabled|PERMISSION_DENIED|403/i.test(msg)) why = 'צריך להפעיל את AI Logic בפרויקט ה-Firebase (ראה README, שלב 7).';
@@ -8682,7 +8700,7 @@ async function chatMakeImage(msg, files, b) {
   if (!aiCall) aiCall = httpsCallable(getFunctions(fb, 'europe-west1'), 'ai', { timeout: 300000 });
   try {
     const parts = [{ text: `צור תמונה לפי הבקשה של תלמיד. תמונה ברורה, צבעונית ומתאימה לגיל. אם יש בה טקסט – מעט טקסט, באותה שפה של הבקשה.\nהבקשה: ${msg}` }, ...files.map(f => typeof f.part === 'string' ? { text: f.part } : f.part)];
-    await appCheckReady; const r = await aiCall({ kind: 'img', image: true, model: 'auto', cfg: {}, parts });
+    const r = await aiSend({ kind: 'img', image: true, model: 'auto', cfg: {}, parts });
     const img = (r.data && r.data.img) || [];
     b.classList.remove('making'); chatFill(b, (r.data && r.data.t) || '');
     if (!img.length) { chatFill(b, 'לא הצלחתי ליצור תמונה הפעם. נסה לתאר אחרת.'); return { text: 'לא הצלחתי ליצור תמונה.' }; }
@@ -10155,6 +10173,7 @@ function chatWhy(e) {
   const m = String(e && (e.message || e.code) || '');
   const detail = m.replace(/^.*?https?:\/\/\S+:\s*/, '').replace(/\s*\(AI\/[\w-]+\)\s*$/, '');
   let why = 'לא הצלחתי לענות. נסה שוב בעוד דקה.';
+  if (/^app-check/.test(m)) return `${'הדפדפן לא הצליח לאשר שהבקשה מגיעה מהאתר, ולכן ה-AI לא ענה. תרענן את הדף ונסה שוב. אם זה חוזר, כבה חוסם פרסומות או נסה רשת אחרת. ההודעה לא נספרה לך.'}\n\nפרטים לבדיקה: ${m}`;
   if (chatStatus(e) === 404) why = 'המודל של Gemini שהאתר משתמש בו כבר לא זמין. צריך לעדכן את האתר.';
   else if (chatBusyErr(e)) return 'גוגל (שמפעילים את העוזר) עמוסים מאוד עכשיו, וגם אחרי כמה ניסיונות לא הצלחתי לקבל תשובה. נסה שוב בעוד דקה או שתיים – זה בדרך כלל עובר מהר. ההודעה לא נספרה לך.';
   else if (e && e.blocked === 'RECITATION') why = 'Gemini עצר את התשובה כי היא מעתיקה טקסט מוגן, וזה קורה לפעמים עם חומר מספר. נסה לבקש הסבר במילים אחרות, או להדביק חלק קטן יותר.';
