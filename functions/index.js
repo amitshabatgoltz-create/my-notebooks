@@ -649,22 +649,22 @@ function ttNoActs(t) {
   Object.entries(t.times || {}).forEach(([k, v]) => { if (+k - st <= max) times[k] = v; });
   return max < 0 ? null : { ...t, days, times };
 }
-// ===== חבר מבית ספר אחר (27.12.2026, עמית): ילדים מיורם טהר-לב שמביאים חבר מבית ספר אחר – 100 לומיקס במקום 20 =====
-// 20 מיד כשהחבר נרשם (chalkFriend), ועוד XS_BONUS אחרי שהחבר מילא בית ספר אחר (גם אם מילא רק אחרי כמה ימים). עמית ביקש בלי תנאי של עוד יום.
+// ===== 100 לומיקס במקום 20 (27.12.2026, עמית): מיורם טהר-לב – על חבר מבית ספר אחר. מכל בית ספר אחר – על כל חבר חדש =====
+// 20 מיד כשהחבר נרשם (chalkFriend), ועוד XS_BONUS אחרי שהחבר מילא בית ספר (גם אם מילא רק אחרי כמה ימים). עמית ביקש בלי תנאי של עוד יום.
 // נבדק כשהחבר קורא ל-classInfo (כל כניסה של מי שמילא בית ספר). רק חברים שהצטרפו מ-XS_FROM, כל חבר פעם אחת (joined.xs), ועד XS_MAX חברים לכל ילד בסך הכל = 1,000 לומיקס (wallet.xsN). אחר כך – 20 רגיל.
 // אותו סמל מוסד ואותם מספרים ב-app.js (XS_SCHOOL, XS_BONUS)
 const XS_SCHOOL = 482786, XS_BONUS = 80, XS_MAX = 10, XS_FROM = Date.UTC(2026, 11, 27, 15, 0, 0);
 // מורה או הורה (role, בלי שכבה): רק ה-20 וה-10 הרגילים, בלי הבונוס. גם מי שמביא צריך להיות תלמיד
 const isStudentSch = s => !!s && !s.role && +s.c > 0 && +s.g >= 1 && +s.g <= 12;
 async function xsPay(uid, sch) {
-  if (!isStudentSch(sch) || +sch.c === XS_SCHOOL) return 0;
+  if (!isStudentSch(sch)) return 0;
   const r = String(((await db.doc(`stats/${uid}`).get()).data() || {}).ref || '');
   if (!/^[A-Za-z0-9]{20,40}$/.test(r) || r === uid) return 0;
   const jref = db.doc(`refs/${r}/joined/${uid}`), wref = db.doc(`wallet/${r}`);
   const [j0, rs] = await Promise.all([jref.get(), db.doc(`users/${r}/meta/school`).get()]);
   const at = j0.exists ? +j0.data().at || 0 : 0;
   if (!j0.exists || j0.data().xs || j0.data().manual || at < XS_FROM) return 0;
-  if (!isStudentSch(rs.data()) || +rs.data().c !== XS_SCHOOL) return 0;
+  if (!isStudentSch(rs.data()) || (+rs.data().c === XS_SCHOOL && +sch.c === XS_SCHOOL)) return 0;   // בטהר-לב: רק על חבר מבית ספר אחר. בשאר: על כל חבר
   return db.runTransaction(async tx => {
     const [j, wsn] = await Promise.all([tx.get(jref), tx.get(wref)]);
     if (!j.exists || j.data().xs) return 0;
@@ -762,6 +762,7 @@ exports.giftClaim = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async
 // (3.12.2026, עמית: ילדים הביאו חברים ולא קיבלו לומיקס) הרישום של חבר חדש עובר דרך השרת.
 // קודם הדפדפן כתב לבד, והכלל דרש שעוד אין stats – אבל משהו אחר כתב stats לפני (כניסה/בית ספר), והרישום נכשל בשקט.
 const REF_WELCOME = 10;
+const MOVE_VIA = ['pop', 'chat', 'in', 'wait', 'cls', 'card', 'page', 'share', 'other'];   // מאיפה באתר הגיעה ההזמנה (אותם שמות ב-MOVE_CH באתר)
 exports.refJoin = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async req => {
   const uid = req.auth && req.auth.uid; if (!uid) throw new HttpsError('unauthenticated', 'login');
   const r = String((req.data || {}).r || '');
@@ -777,7 +778,7 @@ exports.refJoin = onCall({ region: 'europe-west1', timeoutSeconds: 20 }, async r
     const [j, s, wsn] = await Promise.all([tx.get(jref), tx.get(sref), tx.get(wref)]);
     if (j.exists) return { ok: true, again: true };
     if (s.exists && s.data().ref) return { ok: false, why: 'has' };   // כבר נרשם דרך חבר אחר
-    tx.create(jref, { name: String(me.displayName || 'חבר').slice(0, 60), at: Date.now() });
+    tx.create(jref, { name: String(me.displayName || 'חבר').slice(0, 60), at: Date.now(), via: MOVE_VIA.includes((req.data || {}).v) ? req.data.v : 'other' });
     tx.set(sref, { ref: r }, { merge: true });
     // (14.12.2026, עמית) מי שחבר הביא אותו מקבל 10 לומיקס, עם השם של מי שהביא
     const w = wsn.exists ? wsn.data() : {};
@@ -803,6 +804,24 @@ exports.chalkFriend = onDocumentCreated({ document: 'refs/{ref}/joined/{uid}', r
       if (r.got) tx.set(ref, { ...r.w, fm: { m: mon, n: fm.n + 1 } });
     });
   } catch (e) { console.warn('chalkFriend', String(e && e.message).slice(0, 80)); }
+});
+
+// (27.12.2026, עמית) "הבאת חברים" בניהול האתר. hit – סופר לתלמיד שראה הצעה להזמין חבר / שלח (moveHits/{uid}, רק השרת קורא וכותב).
+// בלי hit – למנהלים: מי ראה ושלח מה, ומי הצטרף דרך מי ומתי (בלי שמות)
+const MOVE_KEYS = MOVE_VIA.flatMap(c => [c + '_see', c + '_send']);
+exports.moveStats = onCall({ region: 'europe-west1', timeoutSeconds: 60 }, async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'login');
+  const hit = (req.data || {}).hit;
+  if (hit !== undefined) {
+    if (!MOVE_KEYS.includes(hit)) throw new HttpsError('invalid-argument', 'hit');
+    await db.doc(`moveHits/${req.auth.uid}`).set({ [hit]: FieldValue.increment(1), last: Date.now() }, { merge: true });
+    return { ok: true };
+  }
+  if (!isAdminTok(req.auth.token)) throw new HttpsError('permission-denied', 'רק למנהלים');
+  const [h, j] = await Promise.all([db.collection('moveHits').get(), db.collectionGroup('joined').get()]);
+  const hits = {}; h.docs.forEach(d => { const x = d.data(); delete x.last; hits[d.id] = x; });
+  const joins = j.docs.filter(d => d.ref.parent.parent && d.ref.parent.parent.parent.id === 'refs').map(d => { const x = d.data(); return { id: d.id, r: d.ref.parent.parent.id, at: +x.at || 0, v: x.via || '', xs: x.xs ? 1 : 0 }; });
+  return { hits, joins };
 });
 
 exports.sharePeople = onCall({ region: 'europe-west1', timeoutSeconds: 60 }, async req => {

@@ -4591,3 +4591,19 @@ html:has(#notebook:not(.hidden) .page[data-layout="pages"]),html:has(#notebook:n
 .wait-tip .btn{background:var(--surface,#fff);color:var(--accent)}
 .wait-tip input{flex:1 1 180px;min-width:0}
 @media (max-width:700px){.wait-tip .btn{width:100%}}
+/* ניהול האתר: הבאת חברים (27.12.2026) */
+.mv-bigs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.mv-big{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:14px 8px;border-radius:14px;background:var(--accent-soft)}
+.mv-big h4{margin:0;font-size:14px}.mv-big b{font-size:34px;line-height:1.1}.mv-big span{font-size:13px}.mv-big small{font-size:12.5px;color:var(--muted)}
+.mv-big em{font-style:normal;font-size:13px;font-weight:700;margin-top:6px;padding:3px 10px;border-radius:99px;background:var(--surface)}
+.mv-big em.up{color:#2B8A3E}.mv-big em.down{color:#C92A2A}
+html[data-theme="dark"] .mv-big em.up{color:#8CE99A}html[data-theme="dark"] .mv-big em.down{color:#FFA8A8}
+.mv-new{margin:0;font-size:14.5px}
+.mv-t th[scope="row"]{color:var(--ink);font-size:13.5px;font-weight:500}
+.mv-t td,.mv-t thead th:not(:first-child){text-align:center;font-variant-numeric:tabular-nums}
+.mv-t td small{color:var(--muted)}
+.mv-ch2{display:grid;grid-template-columns:1fr 1fr;gap:20px}.mv-ch2 h4{margin:4px 0}
+.mv-bars{height:150px}.mv-bars .adm-bar small{text-align:center;font-size:10.5px;color:var(--muted);margin-top:3px;white-space:nowrap}
+.mv-bars .adm-bar i{max-height:calc(100% - 38px);max-width:34px;margin:0 auto}.mv-bars .adm-bar.old i{background:color-mix(in srgb,var(--muted) 55%,transparent)}
+@media (max-width:560px){.gr-table.mv-t th:nth-child(3),.gr-table.mv-t td:nth-child(3){display:table-cell}}
+@media (max-width:700px){.mv-ch2{grid-template-columns:1fr}.mv-t th,.mv-t td{padding:8px 4px}}
