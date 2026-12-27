@@ -4599,6 +4599,7 @@ html[data-theme="dark"] .mv-big em.up{color:#8CE99A}html[data-theme="dark"] .mv-
 .mv-new{margin:0;font-size:14.5px}
 .mv-t th[scope="row"]{color:var(--ink);font-size:13.5px;font-weight:500}
 .mv-t td,.mv-t thead th:not(:first-child){text-align:center;font-variant-numeric:tabular-nums}
+.mv-t tbody tr:last-child th{border-bottom:0}
 .mv-t td small{color:var(--muted)}
 .mv-ch2{display:grid;grid-template-columns:1fr 1fr;gap:20px}.mv-ch2 h4{margin:4px 0}
 .mv-bars{height:150px}.mv-bars .adm-bar small{text-align:center;font-size:10.5px;color:var(--muted);margin-top:3px;white-space:nowrap}
