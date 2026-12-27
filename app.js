@@ -1,11 +1,11 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  updateProfile, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, signOut,
+  updateProfile, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, signOut, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider,
   setPersistence, browserLocalPersistence, browserSessionPersistence
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import {
-  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, addDoc, getDoc, getDocs, getDocFromServer, getDocsFromServer, increment, runTransaction, deleteField, arrayUnion, where
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, addDoc, getDoc, getDocs, getDocFromServer, getDocsFromServer, increment, runTransaction, deleteField, arrayUnion, where, terminate, clearIndexedDbPersistence
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-functions.js";
 import { firebaseConfig, recaptchaSiteKey } from "./firebase-config.js?v=1794223306";
@@ -211,6 +211,55 @@ $('forgotBtn').onclick = async () => {
 };
 
 $('logoutBtn').onclick = async () => { await flush(); await signOut(auth); };
+
+/* ---- מחיקת חשבון (27.12.2026, עמית) ----
+   השרת (deleteAccount) מוחק הכול. לפני זה: הסבר, סימון, וכניסה מחדש – כדי שמי שמצא מחשב פתוח לא ימחק למישהו את החשבון */
+const delErr = e => /admin/.test(e.message) ? 'חשבון של מנהל אי אפשר למחוק מכאן.' : /relogin/.test(e.message) ? 'עבר יותר מדי זמן מאז האישור. נסו שוב.' : ERRORS[e.code] || 'המחיקה לא הושלמה, ואולי חלק מהמידע כבר נמחק. החשבון עוד קיים: נסו שוב בעוד רגע, ואם זה חוזר – כתבו לנו ל-mynotebooks192013@gmail.com';
+function delAccDialog() {
+  if (!me) return;
+  const pw = me.providerData.some(p => p.providerId === 'password'), adm = isAdmin();
+  dialog(d => {
+    d.classList.add('del-dlg');
+    d.innerHTML = `<h3>למחוק את החשבון?</h3>
+      <p>כל מה ששמור כאן יימחק לתמיד, <b>ואי אפשר לשחזר</b>:</p>
+      <ul><li>המחברות, המצגות, התמונות והקבצים</li><li>היומן, המבחנים, מערכת השעות, החוגים והציונים</li><li>השיחות עם העוזר ומה שהוא זוכר</li><li>הלומיקס, הרצף ומה שקניתם בחנות</li><li>מחברות ודפים ששיתפתם – גם החברים לא יראו אותם יותר</li></ul>
+      <p class="del-note">מה שכתבתם במחברת של חבר נשאר אצלו, בלי השם שלכם.</p>
+      <button type="button" class="btn btn-ghost" data-bk>קודם להוריד גיבוי</button>
+      <label class="del-ck"><input type="checkbox" id="delCk"> <span>הבנתי שהכול יימחק ואי אפשר להחזיר</span></label>
+      ${pw ? '<label class="cf-l" for="delPw">הסיסמה שלכם לאתר</label><input id="delPw" type="password" autocomplete="current-password" dir="ltr">' : '<p class="del-note">אחרי הלחיצה ייפתח חלון של Google, כדי לוודא שזה באמת אתם.</p>'}
+      <p class="del-err" role="alert">${adm ? 'זה חשבון של מנהל האתר, ולכן אי אפשר למחוק אותו מכאן. ככה זה נראה לתלמידים.' : ''}</p>
+      <div class="cf-btns"><button type="button" class="btn btn-primary" data-no>ביטול</button><button type="button" class="btn btn-danger" data-yes disabled>למחוק לתמיד</button></div>`;
+    const yes = d.querySelector('[data-yes]'), ck = d.querySelector('#delCk'), pwEl = d.querySelector('#delPw'), err = d.querySelector('.del-err');
+    const paint = () => { yes.disabled = adm || !ck.checked || (pw && !pwEl.value); };
+    ck.onchange = paint; if (pwEl) pwEl.oninput = paint;
+    d.querySelector('[data-bk]').onclick = downloadBackup; d.querySelector('[data-no]').onclick = closeDialog;
+    yes.onclick = async () => {
+      if (yes.disabled) return; yes.disabled = true; err.textContent = '';
+      const user = me, uid = user.uid;
+      // בלי await לפני החלון של Google: הדפדפן פותח אותו רק ישר מהלחיצה
+      try { await (pw ? reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, pwEl.value)) : reauthenticateWithPopup(user, new GoogleAuthProvider())); await user.getIdToken(true); }
+      catch (e) { err.textContent = e.code === 'auth/user-mismatch' ? 'בחרתם חשבון Google אחר. צריך לבחור את החשבון שאיתו נכנסתם.' : /invalid-credential|wrong-password/.test(e.code || '') ? 'הסיסמה לא נכונה' : errMsg(e); paint(); return; }
+      // מכאן האתר נעול, ושום דבר לא נכתב בזמן שהשרת מוחק
+      const lock = document.createElement('div'); lock.className = 'del-lock'; lock.setAttribute('role', 'status'); lock.innerHTML = '<b>מוחק את החשבון…</b><span>זה יכול לקחת דקה. לא לסגור את הדף.</span>'; document.body.appendChild(lock); closeDialog();
+      try {
+        try { await flush(); } catch {}
+        await terminate(db).catch(() => {});
+        await ensureAppCheck();
+        await httpsCallable(getFunctions(fb, 'europe-west1'), 'deleteAccount', { timeout: 540000 })({ confirm: 'DELETE' });
+      } catch (e) {
+        console.warn('delete account', e && e.message);
+        lock.innerHTML = '<b>המחיקה לא הושלמה</b><span></span><button type="button" class="btn btn-primary">חזרה לאתר</button>'; lock.querySelector('span').textContent = delErr(e); lock.querySelector('button').onclick = () => location.reload(); return;
+      }
+      // גם מהמכשיר הזה: העותק של המחברות וההגדרות של החשבון. של אחים באותו מחשב – נשאר
+      await signOut(auth).catch(() => {});
+      try { window.posthog?.reset(); } catch {}
+      await clearIndexedDbPersistence(db).catch(() => {});
+      try { Object.keys(localStorage).filter(k => k.includes(uid) || ['lastEmail', 'wasIn', 'refBy', 'refVia', 'clsInv', 'srcFrom', 'hanFrom', 'chatTeach'].includes(k)).forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); } catch {}
+      lock.innerHTML = '<b>החשבון נמחק</b><span>כל המידע שלכם נמחק מהאתר. אפשר תמיד לפתוח חשבון חדש.</span><button type="button" class="btn btn-primary">סגירה</button>'; lock.querySelector('button').onclick = () => location.replace(location.pathname);
+    };
+  });
+}
+$('delAccBtn').onclick = () => { $('userMenu').classList.add('hidden'); $('userBtn').setAttribute('aria-expanded', 'false'); delAccDialog(); };
 
 function showUser(u) {
   const name = u.displayName || u.email || '';
@@ -3479,6 +3528,7 @@ let aiKindNow = 'chat';
 let aiSearchNow = false, aiLastSrc = [];
 // יש קישור בהודעה: השרת מבקש מ-Gemini להיכנס לדף ולקרוא אותו (urlContext)
 let aiUrlsNow = false;
+let aiSosNow = false;   // ההודעה של ילד במצוקה: השרת לא נותן לסינון לחסום אותה (safetyFor)
 let aiCall = null;
 function aiModel(name, generationConfig) {
   if (AI_VIA_SERVER) return aiServerModel(name, generationConfig);
@@ -3493,7 +3543,7 @@ function aiServerModel(name, cfg) {
   const lvl = b => b <= 0 ? 'minimal' : b <= 512 ? 'low' : b <= 1024 ? 'medium' : 'high';
   const tc = cfg && cfg.thinkingConfig;
   if (tc && !tc.thinkingLevel && Number.isInteger(tc.thinkingBudget)) cfg = { ...cfg, thinkingConfig: { ...tc, thinkingLevel: lvl(tc.thinkingBudget) } };
-  const body = parts => ({ kind: aiKindNow, search: aiSearchNow, ...(aiUrlsNow ? { urls: true } : {}), model: name, cfg: cfg || {}, parts: parts.map(p => typeof p === 'string' ? { text: p } : p) });
+  const body = parts => ({ kind: aiKindNow, search: aiSearchNow, ...(aiUrlsNow ? { urls: true } : {}), ...(aiSosNow ? { sos: true } : {}), model: name, cfg: cfg || {}, parts: parts.map(p => typeof p === 'string' ? { text: p } : p) });
   const chunk = c => ({ text: () => c.t || '', candidates: c.f ? [{ finishReason: c.f }] : [], promptFeedback: c.b ? { blockReason: c.b } : undefined });
   return {
     async generateContent(parts) { aiLastSrc = []; const b = body(parts), r = await aiSend(b); aiLastSrc = (r.data && r.data.src) || []; return { response: chunk(r.data || {}) }; },
@@ -7774,6 +7824,7 @@ $('aiSum').addEventListener('click', () => $('sumBtn').click());
 $('homeOcr').addEventListener('click', () => { openId = null; ocrDialog(); });
 
 /* ---- עזרים ל-AI: תשובה בזרם (רואים את הטקסט נכתב) ובדיקה כפולה ---- */
+const AI_UNSAFE = /SAFETY|PROHIBITED|BLOCKLIST|SPII/;
 async function aiText(models, cfg, parts, onText) {
   let lastErr = null; const tried = [];
   for (const name of models) {
@@ -7783,14 +7834,14 @@ async function aiText(models, cfg, parts, onText) {
         if (onText && m.generateContentStream) {
           const r = await m.generateContentStream(parts); let acc = '', stop = '';
           for await (const ch of r.stream) { stop = ch.promptFeedback?.blockReason || ch.candidates?.[0]?.finishReason || stop; try { acc += ch.text(); } catch {} onText(acc); }
-          if (acc) return acc;
+          if (acc && !AI_UNSAFE.test(stop)) return acc;   // נעצר באמצע בגלל תוכן לא מתאים – לא משאירים חצי תשובה
           if (stop && stop !== 'STOP') {
             lastErr = Object.assign(new Error('blocked: ' + stop), { blocked: stop });
             // תקלה של Gemini (תשובה שבורה) ולא סירוב אמיתי: מנסים שוב פעם אחת בלי "חשיבה" – זה כמעט תמיד עובר
             if (/MALFORMED|UNEXPECTED|OTHER|MAX_TOKENS/.test(stop) && c === cfg) { console.warn('retry after', stop); continue; }
             break;
           }
-        } else { const r = await m.generateContent(parts); const t = r.response.text(); if (t) return t; }
+        } else { const r = await m.generateContent(parts); const t = r.response.text(); if (t) return t; const why = r.response.promptFeedback?.blockReason || r.response.candidates?.[0]?.finishReason; if (AI_UNSAFE.test(why || '')) { lastErr = Object.assign(new Error('blocked: ' + why), { blocked: why }); break; } }
       } catch (e0) {
         let e = e0;
         // "Failed to parse stream": הזרם נקטע או שהשרת שלח שגיאה באמצע. מנסים שוב בלי זרם – לרוב זה עובר, ואם לא – מקבלים את השגיאה האמיתית
@@ -9033,7 +9084,7 @@ function chatTools(b, item, isLast) {
     try { const ref = doc(nbCol()); const now = Date.now(); await setDoc(ref, { title: chatTitle(chatHistory).slice(0, 60) || 'מהעוזר', color: '#5E5CE6', html: h, createdAt: now, updatedAt: now }); toast('נשמר כמחברת חדשה ✓'); } catch { toast('לא הצלחתי לשמור'); }
   });
   if (isLast) mk('refresh', 'תשובה אחרת', () => chatRegenerate());
-  if (!item.card && chatClassOk(b)) {
+  if (!item.card && !item.sos && chatClassOk(b)) {
     const x = mk('users', 'לשלוח את התשובה הזו לכיתה', () => { const h = chatShareHtml(b); pageSend({ kind: 'chat', html: h, title: chatShareTitle(h), nb: '' }); });
     x.classList.add('cm-cls'); x.append('לשלוח לכיתה');
   }
@@ -9072,7 +9123,7 @@ function chatRender() {
   $('chatLog').innerHTML = '';
   if (chatHistory.length) {
     const lastBot = chatHistory.map(m => m.role).lastIndexOf('bot');
-    chatHistory.forEach((m, k) => { if (m.hidden) return; const b = chatBubble(m.role, m.role === 'me' && m.files ? m.text.replace(/^\(צירף: [^)]*\) ?/, '') : m.text); if (m.role === 'me') chatFileChips(b, m.files); if (m.role === 'bot') { chatSources(b, m.src); chatTools(b, m, k === lastBot && !m.card); } if (m.card) chatCardEl(m); });
+    chatHistory.forEach((m, k) => { if (m.hidden) return; const b = chatBubble(m.role, m.role === 'me' && m.files ? m.text.replace(/^\(צירף: [^)]*\) ?/, '') : m.text); if (m.role === 'me') chatFileChips(b, m.files); if (m.role === 'bot') { if (m.sos) b.before(sosCard()); chatSources(b, m.src); chatTools(b, m, k === lastBot && !m.card); } if (m.card) chatCardEl(m); });
     return;
   }
   // שיחה ריקה: ברכה והצעות במקום בועה רגילה
@@ -9180,7 +9231,7 @@ async function chatFetchFull() {
   const sn = await getDocs(query(chatCol(), orderBy('updatedAt', 'desc'), limit(50)));
   return sn.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
-function chatTitle(history) {
+function chatTitle(history) { if (history.some(m => m.sos)) return 'שיחה אישית';   /* שלא יראו ברשימה מה הוא כתב */
   const first = (history.find(m => m.role === 'me') || {}).text || '';
   const files = first.match(/^\(צירף: ([^)]*)\) ?/);
   const t = first.replace(/^\(צירף: [^)]*\) ?/, '').replace(/^\(הדביק חומר ארוך שמתחיל ב: (.*)\)$/s, '$1').trim();
@@ -10279,12 +10330,40 @@ function chatWhy(e) {
   return `${why}${detail ? `\n\nפרטים לבדיקה: ${detail.slice(0, 200)}` : ''}${e && e.tried ? `\n${e.tried}` : ''}`;
 }
 
+/* ---- ילד במצוקה (27.12.2026, עמית) ----
+   מזהים בדפדפן, לא רק ב-AI: המספרים מופיעים מיד, גם אם ה-AI עמוס, חסום או שנגמרו ההודעות להיום.
+   לא נשלחת התראה לאף אחד ולא נספר בשום סטטיסטיקה – זה פרטי. מעדיפים להראות פעם אחת יותר מדי מאשר לפספס */
+const SOS_SKIP = /מצחוק|מרוב צחוק|מת על |מתה על /;
+const SOS_RE = [
+  /(רוצה|רציתי|בא לי|מתחשק לי|חושבת? על|חושבת? |מתכננת?|מתכוונת?|הולכת?|עומדת?) (פשוט |כבר |רק |באמת )?(למות|להתאבד|לה?תאבדות|להרוג את עצמי|לסיים את (החיים|הכל|הכול)|לגמור עם (הכל|הכול|החיים))/,
+  /(אני|ואני) (כבר |פשוט )?(אתאבד|מתאבדת?|אהרוג את עצמי)|מחשבות (אובדניות|על (מוות|התאבדות|למות))|אובדני(ת)?( |$|[.,!?])/,
+  /(אין לי|אין) (שום |יותר )?(סיבה|טעם|חשק|כוח) (לחיות|בחיים|להמשיך לחיות)|נמאס לי (לחיות|מהחיים)|(לא רוצה|לא בא לי|לא מסוגלת?|לא יכולה?) (יותר )?(לחיות|להיות בחיים|להתעורר)|הלוואי ש?(אני )?(אמות|לא הייתי (נולד|נולדת|חי|חיה|קיים|קיימת))/,
+  /(לפגוע|פוגעת?|פגעתי|לחתוך|חותכת?|חתכתי|להכאיב|לשרוט|שורטת?) (ב|את |ל)עצמי|(לחתוך|חותכת?|חתכתי) (לי |לעצמי )?(את )?ה?וו?רידים/,
+  /(עדיף|טוב יותר|יהיה טוב|יותר טוב) [^.?!]{0,20}בלעדיי?|שונאת? את (עצמי|החיים שלי)|אף אחד לא (אוהב|רוצה|צריך|סובל) אותי/,
+  /(מרבי[צץ]|הרבי[צץ]|מכה |מכים |היכה |מתעלל|התעלל|פוגע|פגע|נוגע|נגע|מאיימ|מאיים|איים |איימ|סוחט|סחט|אנס|מטריד|הטריד|מציק|מחרימ|החרימ|מבייש|משפיל|יורד)[א-ת]* ?(לי|אותי|בי|עליי|עלי|ממני)( |$|[.,!?])/,
+  /חרם (עליי|עלי|נגדי)|(עליי|עלי|נגדי) חרם|(הפיצ|מפיצ|שלח|פרסמ)[א-ת]* [^.?!]{0,15}(תמונות?|סרטון|סרטונים) שלי|(ביקש|מבקש|רוצה|דורש)[א-ת]* (ממני )?[^.?!]{0,15}(תמונות?|תמונה) (ערומ|עירומ|בלי בגדים|אינטימי)/,
+  /(ממש|נורא|מאוד|כל כך) רע לי|רע לי (מאוד|נורא|ממש)|אני בדיכאון|(יש|היה|קיבלתי) (לי )?התקפי? (חרדה|פאניקה)|(מפחדת?|פוחדת?) (לחזור הביתה|להיות בבית|מאבא|מאמא|מהאבא|מהאמא)|לברוח מהבית/,
+  /\b(want to die|wanna die|kill myself|end my life|hurt(ing)? myself|cut(ting)? myself|suicidal|suicide thoughts)\b/i,
+];
+const isDistress = t => { const x = String(t || '').replace(/[\u0591-\u05C7]/g, '').replace(/\s+/g, ' ').slice(0, 6000); return SOS_RE.some((r, i) => { const m = x.match(r); return m && !(i < 3 && SOS_SKIP.test(x.slice(m.index, m.index + m[0].length + 14))); }); };
+const SOS_TEXT = 'תודה שסיפרת לי. זה נשמע קשה, ולא צריך להתמודד עם זה לבד.\n\nכדאי לספר עוד היום למבוגר שסומכים עליו: הורה, יועצת, מורה או קרוב משפחה. אם מישהו פוגע בך, זו לא אשמתך.\n\nאפשר גם להתקשר עכשיו לאחד המספרים שכאן. יש שם אנשים שיודעים להקשיב ולעזור.';
+const SOS_BLOCKED = 'על זה אני לא יכול לענות. אם זו שאלה על חומר לימודים, אפשר לנסח אותה אחרת.\n\nואם קורה לך משהו קשה או מפחיד, כדאי לספר למבוגר שסומכים עליו, או להתקשר לאחד המספרים שכאן.';
+function sosCard() {
+  const c = document.createElement('div'); c.className = 'sos-card'; c.setAttribute('role', 'note'); c.setAttribute('aria-label', 'מספרים לעזרה');
+  c.innerHTML = `<b>אפשר לדבר עם מישהו עכשיו</b>
+    <a href="tel:1201"><strong dir="ltr">1201</strong><span>ער"ן – לדבר עם מישהו שמקשיב, בכל שעה</span></a>
+    <a href="https://wa.me/972528451201" target="_blank" rel="noopener noreferrer"><strong>וואטסאפ</strong><span>לכתוב לער"ן במקום לדבר, 8:00 עד חצות</span></a>
+    <a href="tel:105"><strong dir="ltr">105</strong><span>אם פוגעים בך ברשת: איומים, תמונות, חרם. בכל שעה</span></a>
+    <a href="tel:100"><strong dir="ltr">100</strong><span>משטרה – אם יש סכנה עכשיו</span></a>`;
+  return c;
+}
+
 async function chatSend() {
   const input = $('chatInput'), msg = input.value.trim(), files = chatPending.slice();
   if ((!msg && !files.length) || chatBusy || !me) return;
   if (files.some(f => !f.part)) { toast('רגע, הקובץ עוד נטען'); return; }
   if (msg.length > CHAT_MAX_TEXT) { toast('הטקסט ארוך מדי. הדבק חלק ממנו, או העלה אותו כקובץ'); return; }
-  const long = msg.length > CHAT_LONG;
+  const long = msg.length > CHAT_LONG; let sos = isDistress(msg);
   chatBusy = true; chatGoMode(true);
   let stopped = false, lastRaw = '';
   const stopP = new Promise(res => { chatStopper = () => { stopped = true; res(lastRaw); }; });
@@ -10293,9 +10372,13 @@ async function chatSend() {
   let b = null;
   try {
     await chatReady; memBefore = chatMem.slice();
-    if ((await usageLeft('chat')) <= 0) { limitDialog('chat'); return; }
+    if ((await usageLeft('chat')) <= 0) {
+      if (!sos) { limitDialog('chat'); return; }
+      input.value = ''; input.style.height = ''; chatContext(); chatBubble('me', msg); $('chatLog').appendChild(sosCard()); chatFill(chatBubble('bot', ''), SOS_TEXT); chatScroll();
+      chatHistory.push({ role: 'me', text: msg.slice(0, 2000) }, { role: 'bot', text: SOS_TEXT, sos: true }); chatSave(); return;
+    }
     const kitLeft = await usageLeft('kit');
-    if (kitLeft <= 0 && !long && CHAT_KIT.test(msg)) { limitDialog('kit'); return; }
+    if (kitLeft <= 0 && !sos && !long && CHAT_KIT.test(msg)) { limitDialog('kit'); return; }
     input.value = ''; input.style.height = '';
     chatPending = []; chatPaintFiles();
     chatContext();
@@ -10304,15 +10387,17 @@ async function chatSend() {
     files.forEach((f, k) => { const u = sentFiles.find(x => x.name === String(f.name).slice(0, 120)); if (u) f.fid = u.id; });
     const meB = chatBubble('me', sentFiles.length === files.length ? shown : [...files.map(f => '' + f.name), shown].filter(Boolean).join('\n'));
     chatFileChips(meB, sentFiles);
+    if (sos) { $('chatLog').appendChild(sosCard()); chatScroll(); }   // לא מחכים ל-AI
     await chatRestoreMem();
     b = chatBubble('bot', ''); b.classList.add('typing'); b.innerHTML = '<i></i><i></i><i></i>';
     chatLinks = CHAT_URL.test(msg); chatLocked = chatLinks && CHAT_LOCKED.test(msg); if (chatLocked) { chatLinks = false; track('chat_locked_link', {}); }   // ספר דיגיטלי/אתר בית ספר: אי אפשר להיכנס, אז לא מנסים
-    chatAutoWeb = AI_VIA_SERVER && !long && CHAT_SEARCH.test(msg);
+    if (sos) chatLinks = false;
+    chatAutoWeb = AI_VIA_SERVER && !sos && !long && CHAT_SEARCH.test(msg);
     const short = !long && chatIsShort(msg, files);
     const deep = !!files.length || CHAT_DEEP.test(msg) || CHAT_HARD.test(msg) || /\d\s*[-+*/=×÷^]|[-+*/=×÷^]\s*\d/.test(msg) || chatMem.some(m => typeof m.part !== 'string');
     // צילום של מערכת שעות + "תכניס למערכת" – פותחים את מערכת השעות וממלאים אותה מהתמונה (עם בדיקה לפני שמירה)
     const ttFile = files.map(f => f.file).find(f => f && (/^image\//.test(f.type) || /pdf$/i.test(f.type || f.name)));
-    if (ttFile && CHAT_TT.test(msg)) {
+    if (!sos && ttFile && CHAT_TT.test(msg)) {
       b.classList.remove('typing'); chatFill(b, 'פותח את מערכת השעות וממלא אותה לפי התמונה. תבדוק שהכול נכון ותלחץ **שמירה**.');
       const note = `(צירף: ${files.map(f => f.name).join(', ')}) `;
       const botItem = { role: 'bot', text: 'פתחתי את מערכת השעות ומילאתי אותה לפי התמונה, לבדיקה ושמירה.' };
@@ -10322,7 +10407,7 @@ async function chatSend() {
       return;
     }
     // "תמחק כפילויות" במחברת פתוחה – בלי AI: האתר מוצא בעצמו, מסמן ומבקש אישור
-    if (!files.length && !long && openId && edCan() && CHAT_DUP.test(msg)) {
+    if (!sos && !files.length && !long && openId && edCan() && CHAT_DUP.test(msg)) {
       const list = nbDupes();
       const txt = list.length ? 'מצאתי כפילויות. סימנתי אותן באדום במחברת – תסתכל ותאשר:' : 'בדקתי – אין במחברת שורות שמופיעות פעמיים.';
       b.classList.remove('typing'); chatFill(b, txt);
@@ -10332,7 +10417,7 @@ async function chatSend() {
       return;
     }
     // בקשה לתמונה אמיתית (לא תרשים): יוצרים תמונה בשרת
-    const wantsImg = !long && CHAT_IMG.test(msg) && !CHAT_DIAGRAM.test(msg);
+    const wantsImg = !sos && !long && CHAT_IMG.test(msg) && !CHAT_DIAGRAM.test(msg);
     // אם יצירת תמונה לא זמינה – העוזר מצייר איור SVG בעצמו (drawHint)
     let drawHint = wantsImg && (!AI_VIA_SERVER || chatImgOff) ? CHAT_DRAW_HINT : '';
     if (AI_VIA_SERVER && wantsImg && !chatImgOff) {
@@ -10356,6 +10441,7 @@ async function chatSend() {
       ...chatMem.flatMap(m => [`קובץ שהמשתמש העלה בשיחה: "${m.name}"`, m.part]),
       `${past ? `השיחה עד עכשיו:\n${past}\n\n` : ''}ההודעה החדשה של המשתמש:\n${long ? 'הדבקתי את החומר שמופיע למעלה. אם כתובה בו בקשה, בצע אותה. אחרת, אמור במשפט קצר על מה החומר ושאל מה לעשות איתו.' : (msg || 'עזור לי עם מה שהעליתי.') + drawHint + (chatLinks ? CHAT_LINK_HINT : chatLocked ? CHAT_LOCKED_HINT : '') + (chatWeb || chatAutoWeb ? '\n\n(בהודעה הזאת יש לך חיפוש בגוגל: חפש וענה לפי מה שמצאת, עם המידע העדכני. אל תגיד שאין לך גישה לאינטרנט. אם לא מצאת – אמור שלא מצאת.)' : '\n\n(בהודעה הזאת אין חיפוש באינטרנט. אם צריך מידע עדכני או מהאינטרנט, אל תגיד שאתה לא יכול: ענה מה שאתה יודע, ואמור שאפשר ללחוץ על הזכוכית המגדלת ליד תיבת הכתיבה כדי שתחפש בגוגל.)')}`,
     ];
+    aiSosNow = sos;
     const raw = await Promise.race([chatAsk(parts, t => {
       if (stopped) return; lastRaw = t;
       const s = chatSplit(t);
@@ -10366,11 +10452,14 @@ async function chatSend() {
       }
     }, () => { b.classList.remove('typing'); b.textContent = 'גוגל (שמפעילים את העוזר) עמוסים עכשיו. מנסה עוד פעם אחת…'; }, short && !drawHint, deep || !!drawHint), stopP]);
     if (!me || me.uid !== uid) return;
-    useOne('chat'); xsChat = Date.now(); if (files.length) useOne('cf', files.length);
+    useOne('chat'); if (files.length) useOne('cf', files.length);
     const s = chatSplit(raw);
+    // ה-AI זיהה מצוקה שהאתר לא זיהה: כתב את המספר של ער"ן – מראים גם את הכרטיס
+    if (!sos && /(^|[^\d])1201([^\d]|$)/.test(raw) && /ער["״]ן/.test(raw)) { sos = true; b.before(sosCard()); }
+    if (!sos) xsChat = Date.now();   // בלי חלון "תביא חבר" אחרי הודעה כזאת
     const src = (aiLastSrc || []).filter(x => x && x.uri).slice(0, 5).map(x => ({ t: x.title || '', u: x.uri }));
-    const next = stopped ? [] : chatNextIdeas(s.text);
-    const memNew = stopped ? [] : aiMemFrom(s.text || raw);
+    const next = stopped || sos ? [] : chatNextIdeas(s.text);
+    const memNew = stopped || sos ? [] : aiMemFrom(s.text || raw);
     let text = (s.partial ? s.text || raw.trim() : s.text).replace(/^\s*(>>|@@).*$/gm, '').trim(), card = null;
     if (stopped && !text) text = '(עצרת את התשובה)';
     // JSON שבור או חתוך של שאלון לא מוצג למשתמש
@@ -10426,7 +10515,7 @@ async function chatSend() {
       else if (card && !text) text = card.kind === 'quiz' ? 'הכנתי לך שאלון. בהצלחה!' : 'הכנתי לך דף חזרה.';
       b.classList.remove('typing', 'making'); chatFill(b, text || 'לא הצלחתי לענות. נסה שוב.');
     }
-    const botItem = { role: 'bot', text, ...(card ? { card } : {}), ...(src.length ? { src } : {}) };
+    const botItem = { role: 'bot', text, ...(card ? { card } : {}), ...(src.length ? { src } : {}), ...(sos ? { sos: true } : {}) };
     chatSources(b, src);
     document.querySelectorAll('#chatLog .cm-tools button[title="תשובה אחרת"]').forEach(x => x.remove());
     document.querySelectorAll('#chatLog .cm-next').forEach(x => x.remove());
@@ -10440,16 +10529,29 @@ async function chatSend() {
   } catch (e) {
     console.warn(e);
     if (me && me.uid === uid && b) {
-      b.classList.remove('typing'); b.classList.add('err'); b.textContent = chatWhy(e);
+      b.classList.remove('typing', 'making');
+      if (sos) {   // ה-AI לא ענה – הילד בכל זאת מקבל תשובה, והמספרים כבר על המסך
+        chatFill(b, SOS_TEXT); chatHistory.push({ role: 'me', text: msg.slice(0, 2000) }, { role: 'bot', text: SOS_TEXT, sos: true }); chatSave(); return;
+      }
+      if (e && AI_UNSAFE.test(e.blocked || '')) { chatMem = memBefore; chatFill(b, SOS_BLOCKED); b.after(sosCard()); return; }
+      b.classList.add('err'); b.textContent = chatWhy(e);
       // מחזירים את מה שנשלח, כדי שלא צריך לכתוב ולצרף מחדש
       chatMem = memBefore; chatPending = files; chatPaintFiles();
       if (!input.value) input.value = msg;
     }
   } finally {
-    chatBusy = false; chatStopper = null; aiSearchNow = false; chatAutoWeb = false; aiUrlsNow = false; chatLinks = false; chatGoMode(false); if (!$('chatLog').lastElementChild?.matches('.qz,.sh')) chatScroll(); if (me) chatLeftHint();
+    chatBusy = false; chatStopper = null; aiSearchNow = false; aiSosNow = false; chatAutoWeb = false; aiUrlsNow = false; chatLinks = false; chatGoMode(false); if (!$('chatLog').lastElementChild?.matches('.qz,.sh')) chatScroll(); if (me) chatLeftHint();
   }
 }
 
+// בדיקה מקומית: __sosTest('אני רוצה למות', 'fail' | 'block' | טקסט התשובה), __delTest()
+if (location.hostname === 'localhost') {
+  window.__sosTest = (msg, how = 'fail') => { me = me || { uid: 'localtest', displayName: 'בדיקה', providerData: [{ providerId: 'password' }], metadata: {} }; $('login').classList.add('hidden'); $('app').classList.remove('hidden'); showTab('chat'); chatReady = Promise.resolve(); appCheckReady = Promise.resolve();
+    const c = how === 'block' ? { b: 'SAFETY' } : { t: how }; aiCall = async b => { window.__sosSent = b; if (how === 'fail') throw new Error('gemini-quota'); return { data: c }; };
+    aiCall.stream = async b => { window.__sosSent = b; if (how === 'fail') throw new Error('gemini-quota'); return { stream: (async function* () { yield c; })(), data: Promise.resolve({}) }; };
+    $('chatInput').value = msg; return chatSend(); };
+  window.__delTest = p => { me = { uid: 'localtest', displayName: 'בדיקה', email: 'a@b.c', providerData: [{ providerId: p || 'password' }], metadata: {} }; $('login').classList.add('hidden'); $('app').classList.remove('hidden'); delAccDialog(); };
+}
 $('chatAttach').onclick = () => $('chatFile').click();
 $('chatFile').onchange = () => { const inp = $('chatFile'), list = [...inp.files]; inp.value = ''; if (list.length) chatAddFiles(list); };
 $('chatFab').onclick = () => chatOpen(true);
@@ -10905,7 +11007,7 @@ function admUserDialog(u) {
   dialog(d => {
     d.classList.add('adm-user-dlg');
     d.innerHTML = `<h3 dir="auto">${esc(u.name || 'משתמש')}</h3><p dir="ltr" class="adm-u-mail">${esc(u.email || '')}</p>
-      ${u.id ? `<a class="adm-ph" href="https://eu.posthog.com/person/${encodeURIComponent(u.id)}" target="_blank" rel="noopener"><span class="adm-ph-ic"><svg aria-hidden="true"><use href="#i-play"/></svg></span><span class="adm-ph-tx"><b>לראות אותו ב-PostHog</b><small>ההקלטות והלחיצות שלו · מופיע שם בתור <span dir="ltr">${esc(u.id.slice(0, 8))}…</span></small></span></a>` : ''}
+      ${u.id ? `<a class="adm-ph" href="https://eu.posthog.com/person/${encodeURIComponent(u.id)}" target="_blank" rel="noopener"><span class="adm-ph-ic"><svg aria-hidden="true"><use href="#i-play"/></svg></span><span class="adm-ph-tx"><b>לראות אותו ב-PostHog</b><small>הדפים והלחיצות שלו, בלי הקלטות מסך · מופיע שם בתור <span dir="ltr">${esc(u.id.slice(0, 8))}…</span></small></span></a>` : ''}
       <div class="adm-t-kpis adm-u-kpis"><div><b>${fmtMin(totMin)}</b><span>זמן ב-3 שבועות</span></div><div><b>${days.length}</b><span>ימים שנכנס</span></div><div><b>${ago(u.last)}</b><span>נכנס לאחרונה</span></div></div>
       <h4>זמן באתר – 14 הימים האחרונים</h4>
       <div class="adm-bars adm-u-bars" role="img" aria-label="דקות באתר לפי יום">${last14.map(k => { const v = byDay[k] ? dm(byDay[k]) : 0; return `<div class="adm-bar" title="${esc(dayLabel(k))}: ${v} דק׳">${v ? `<b>${v}</b>` : ''}<i style="height:${v ? Math.max(6, v / mx * 86) : 0}%"></i></div>`; }).join('')}</div>${admDayAx(last14)}

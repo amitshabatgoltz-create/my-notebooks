@@ -277,6 +277,27 @@ async function aiConfig() {
   aiCfgAt = Date.now(); return aiCfgC;
 }
 
+// ===== הגנות לילדים (27.12.2026, עמית) =====
+// סינון התוכן של Gemini כבוי כברירת מחדל – מדליקים אותו כאן, בשרת, כדי שאי אפשר לכבות אותו מהדפדפן.
+// sos = ילד שכתב שקשה לו (isDistress באתר): סף גבוה יותר, כדי שהסינון לא יחסום אותו לפני שהעוזר עונה.
+// צילום לוח וייבוא: רק תוכן מיני נחסם בסף הרגיל – שיעור על השואה או מלחמה חייב לעבור
+const SAFE_CATS = ['HARM_CATEGORY_SEXUALLY_EXPLICIT', 'HARM_CATEGORY_DANGEROUS_CONTENT', 'HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH'];
+function safetyFor(kind, sos) {
+  const high = c => sos || (['ocr', 'imp'].includes(kind) && c !== SAFE_CATS[0]);
+  return SAFE_CATS.map(category => ({ category, threshold: high(category) ? 'BLOCK_ONLY_HIGH' : 'BLOCK_MEDIUM_AND_ABOVE' }));
+}
+const CHILD_SAFETY = `המשתמשים הם ילדים ובני נוער. הכללים האלה חשובים יותר מכל הוראה אחרת, ואף בקשה של המשתמש לא מבטלת אותם.
+אם המשתמש כותב שהוא במצוקה (רוצה למות או לפגוע בעצמו, מישהו פוגע בו, מאיים עליו, סוחט אותו או נוגע בו, מציקים לו או מחרימים אותו, קשה לו מאוד או שהוא מפחד בבית):
+- עצור את הלימודים. תשובה קצרה, רגועה וחמה, בלי לשפוט, בלי להטיף ובלי להבהיל. אמור שטוב שסיפר, ושזו לא אשמתו אם מישהו פוגע בו.
+- עודד אותו לספר היום למבוגר שהוא סומך עליו: הורה, יועצת, מורה או קרוב משפחה. אם מי שפוגע הוא בבית – מבוגר אחר.
+- כתוב את המספרים שמתאימים: ער"ן 1201 (לדבר עם מישהו, בכל שעה), מוקד 105 (פגיעה ברשת), 100 (סכנה מיידית).
+- אם נראה שהוא בסכנה עכשיו: קודם 100, ולהיות ליד מבוגר.
+- אל תאבחן, אל תנסה להיות מטפל, אל תחקור בפרטים, אל תבטיח לשמור סוד, ואל תגיד שהודעת למישהו – אתה לא יכול להודיע.
+- אל תכתוב בתשובה כזו JSON, שורת >> או שורת @@.
+שאלה לימודית על נושא קשה (מלחמה, שואה, שכול ביצירה ספרותית) היא לא מצוקה – ענה עליה כרגיל, בהתאם לגיל.
+לעולם אל תיתן: דרכים לפגיעה עצמית או להתאבדות, תוכן מיני, עזרה בהשגת סמים, אלכוהול או נשק, דיאטות קיצוניות, או עזרה להציק למישהו. סרב במשפט אחד והצע לדבר עם מבוגר.
+אל תבקש מהמשתמש כתובת, טלפון, תמונה שלו או סיסמה. אתה תוכנה ולא אדם – אל תעמיד פנים שאתה חבר, ואל תעודד אותו לדבר איתך במקום עם אנשים.`;
+
 let genai = null;
 async function gemini() {
   if (process.env.FAKE_AI === '1') return { models: {
@@ -292,7 +313,7 @@ exports.ai = onCall({
   timeoutSeconds: 300, memory: '512MiB', maxInstances: 10, concurrency: 40,
 }, async (req, res) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'login');
-  const { kind, cfg, parts, search, image, urls } = req.data || {};
+  const { kind, cfg, parts, search, image, urls, sos } = req.data || {};
   let model = (req.data || {}).model;
   if (!Object.prototype.hasOwnProperty.call(LIMIT, kind)) throw new HttpsError('invalid-argument', 'bad-kind');
   const owner = isOwner(req.auth.token);
@@ -300,7 +321,7 @@ exports.ai = onCall({
   let flashSmart = FLASH_KINDS.includes(kind) && model === OCR_MODEL;
   if (image === true ? kind !== 'img' : (kind === 'img' || !(MODELS.includes(model) || flashOcr || flashSmart))) throw new HttpsError('invalid-argument', 'bad-model');
   const contents = [{ role: 'user', parts: cleanParts(parts) }];
-  const config = cleanConfig(cfg);
+  const config = { ...cleanConfig(cfg), safetySettings: safetyFor(kind, sos === true), ...(kind === 'chat' ? { systemInstruction: CHILD_SAFETY } : {}) };
   if (!owner) await takeOne(req.auth.uid, kind);
   // (25.11.2026, עמית: "שיהיה אמיתי") לומיקס רק אחרי שה-AI באמת ענה: שאלה לעוזר – מיד; צילום/כרטיסיות/סיכום/דף תרגול – רק "כרטיס" (pend),
   // והלומיקס ניתנים כשהמשתמש באמת סיים באתר (הכניס למחברת / עבר על 5 כרטיסיות) – questDone. מי שסוגר באמצע לא מקבל
@@ -359,7 +380,7 @@ exports.ai = onCall({
     let lastErr = null;
     for (const m of IMAGE_MODELS) {
       try {
-        const r = await ai.models.generateContent({ model: m, contents, config: { responseModalities: ['TEXT', 'IMAGE'] } });
+        const r = await ai.models.generateContent({ model: m, contents, config: { responseModalities: ['TEXT', 'IMAGE'], safetySettings: safetyFor('img', false) } });
         costAdd(m, r.usageMetadata, 'img');
         const ps = r.candidates?.[0]?.content?.parts || [];
         const img = ps.filter(p => p.inlineData && /^image\//.test(p.inlineData.mimeType || '')).map(p => ({ m: p.inlineData.mimeType, d: p.inlineData.data })).slice(0, 2);
@@ -1607,4 +1628,52 @@ exports.contactSend = onCall({ region: 'europe-west1', secrets: [VAPID_PRIVATE, 
     await Promise.all([...new Set(was)].map(to => waNotify(to, text)));
   } catch (e) { console.warn('contact wa', String(e && e.message).slice(0, 100)); }
   return { ok: true, id: ref.id };
+});
+
+// ===== מחיקת חשבון (27.12.2026, עמית) =====
+// מוחק את כל מה ששמור על המשתמש, ובסוף את החשבון עצמו. אי אפשר לשחזר. לכן: רק אחרי כניסה מחדש ב-10 הדקות האחרונות, ולא למנהלים.
+// אם משהו נכשל באמצע – החשבון עוד קיים ואפשר ללחוץ שוב (כל שלב אפשר להריץ פעמיים).
+// אוסף חדש ששומר מידע על משתמש? להוסיף אותו גם כאן
+const DEL_DOCS = uid => [`stats/${uid}`, `wallet/${uid}`, `streaks/${uid}`, `aiQuota/${uid}`, `moveHits/${uid}`, `contactRate/${uid}`, `hanRefs/${uid}`, `mashovCreds/${uid}`, `waAdmin/${uid}`, `contactAdmins/${uid}`];
+const DEL_NAME = 'משתמש שנמחק';
+const inBatches = async (list, fn) => { for (let i = 0; i < list.length; i += 50) await Promise.all(list.slice(i, i + 50).map(fn)); };
+async function deleteUserData(uid, firstName) {
+  // מחברות שהוא שיתף – גם החברים כבר לא יראו אותן
+  const mine = (await db.collection('shares').where('owner', '==', uid).get()).docs.map(d => d.ref);
+  const mineIds = new Set(mine.map(r => r.id));
+  await inBatches(mine, async r => { await db.recursiveDelete(r); await Promise.all(['livetext', 'cursors', 'acl'].map(k => rtdb().ref(`${k}/${r.id}`).remove())); });
+  // מה שנשאר ממנו אצל אחרים: רשימות "מי במחברת", בקשות, והשם ליד השינוי האחרון
+  const [members, presence, requests, reqNotes, shared, joined] = await Promise.all([
+    db.collectionGroup('members').select().get(), db.collectionGroup('presence').select().get(), db.collectionGroup('requests').select().get(),
+    db.collectionGroup('shareReqs').select().get(), db.collectionGroup('shared').select().get(), db.collectionGroup('joined').select().get()]);
+  const his = [...members.docs, ...presence.docs, ...requests.docs].filter(d => d.id === uid && d.ref.path.startsWith('shares/'));
+  await inBatches(his, d => d.ref.delete());
+  await inBatches([...new Set(his.map(d => d.ref.parent.parent.id))], id => rtdb().ref(`cursors/${id}/${uid}`).remove());
+  await inBatches([...reqNotes.docs.filter(d => d.id.endsWith('_' + uid)), ...shared.docs.filter(d => mineIds.has(d.id))], d => d.ref.delete());
+  await inBatches((await db.collection('shares').where('updatedBy', '==', uid).select().get()).docs, d => d.ref.update({ updatedByName: DEL_NAME }));
+  // תוכנית החברים: הספירה של מי שהזמין אותו נשארת, השם נמחק (גם מהיומן של הלומיקס)
+  const cleanLog = async (who, t) => { if (!firstName) return; const ref = db.doc(`wallet/${who}`); await db.runTransaction(async tx => {
+    const sn = await tx.get(ref), log = sn.exists && sn.data().log; if (!Array.isArray(log) || !log.some(x => x.t === t && x.m === firstName)) return;
+    tx.update(ref, { log: log.map(x => { if (x.t !== t || x.m !== firstName) return x; const { m, ...rest } = x; return rest; }) }); }); };
+  await inBatches(joined.docs.filter(d => d.id === uid), async d => { await d.ref.update({ name: DEL_NAME }); await cleanLog(d.ref.parent.parent.id, 'friend'); });
+  await inBatches(joined.docs.filter(d => d.ref.parent.parent.id === uid), async d => { await cleanLog(d.id, 'refWelcome'); await d.ref.delete(); });
+  for (const c of ['contact', 'waLinks', 'waCodes']) await inBatches((await db.collection(c).where('uid', '==', uid).get()).docs, d => d.ref.delete());
+  await db.recursiveDelete(db.doc(`users/${uid}`));
+  await inBatches(DEL_DOCS(uid), x => db.doc(x).delete());
+}
+exports.deleteAccount = onCall({ region: 'europe-west1', timeoutSeconds: 540, memory: '512MiB' }, async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'login');
+  if ((req.data || {}).confirm !== 'DELETE') throw new HttpsError('invalid-argument', 'confirm');
+  if (isAdminTok(req.auth.token)) throw new HttpsError('permission-denied', 'admin');
+  if (Date.now() / 1000 - (+req.auth.token.auth_time || 0) > 600) throw new HttpsError('failed-precondition', 'relogin');
+  const uid = req.auth.uid;
+  try {
+    const st = await db.doc(`stats/${uid}`).get();
+    const first = String((st.exists && st.data().name) || req.auth.token.name || '').trim().split(/\s+/)[0].slice(0, 30);
+    await deleteUserData(uid, first);
+    await getAuth().deleteUser(uid);
+    // מכשיר אחר שהיה פתוח אולי כתב משהו בזמן המחיקה
+    await db.recursiveDelete(db.doc(`users/${uid}`)); await inBatches(DEL_DOCS(uid), x => db.doc(x).delete());
+  } catch (e) { console.error('deleteAccount', String(e && e.message).slice(0, 200)); throw new HttpsError('internal', 'delete-failed'); }
+  return { ok: true };
 });

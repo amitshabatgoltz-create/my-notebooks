@@ -4635,3 +4635,20 @@ html[data-theme="dark"] .mv-big em.up{color:#8CE99A}html[data-theme="dark"] .mv-
 .frq-a .btn-ghost{border:1px solid var(--line);background:var(--bg)}
 .frq-a textarea{flex:1 1 100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:none}
 @media (max-width:820px){.pg-pop,.frq{bottom:calc(84px + env(safe-area-inset-bottom));inset-inline:12px;width:auto;max-width:none}}
+
+/* ילד במצוקה: מספרים לעזרה בתוך הצ'אט */
+.sos-card{align-self:stretch;display:grid;gap:8px;margin:8px 0;padding:16px;border-radius:18px;background:var(--surface);border:2px solid var(--accent)}
+.sos-card>b{font-size:17px}
+.sos-card a{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 14px;border-radius:12px;background:var(--accent-soft);color:var(--ink);text-decoration:none}
+.sos-card a strong{flex:none;min-width:76px;font-size:18px;color:var(--accent)}
+.sos-card a span{font-size:15px;line-height:1.4}
+/* מחיקת חשבון */
+.menu-item.del-acc{color:var(--danger)}
+.del-dlg ul{margin:0 0 12px;padding-inline-start:20px;line-height:1.7}
+.del-note{color:var(--muted);font-size:14px}
+.del-ck{display:flex;align-items:center;gap:10px;min-height:44px;margin:12px 0 6px;font-weight:600;cursor:pointer}
+.del-ck input{width:20px;height:20px;flex:none}
+.del-err{color:var(--danger);min-height:1.4em;margin:8px 0}
+.del-lock{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:var(--bg);color:var(--ink)}
+.del-lock b{font-size:24px}
+.del-lock span{max-width:420px;line-height:1.6}
