@@ -654,15 +654,17 @@ function ttNoActs(t) {
 // נבדק כשהחבר קורא ל-classInfo (כל כניסה של מי שמילא בית ספר). רק חברים שהצטרפו מ-XS_FROM, כל חבר פעם אחת (joined.xs), ועד XS_MAX חברים לכל ילד בסך הכל = 1,000 לומיקס (wallet.xsN). אחר כך – 20 רגיל.
 // אותו סמל מוסד ואותם מספרים ב-app.js (XS_SCHOOL, XS_BONUS)
 const XS_SCHOOL = 482786, XS_BONUS = 80, XS_MAX = 10, XS_FROM = Date.UTC(2026, 11, 27, 15, 0, 0);
+// מורה או הורה (role, בלי שכבה): רק ה-20 וה-10 הרגילים, בלי הבונוס. גם מי שמביא צריך להיות תלמיד
+const isStudentSch = s => !!s && !s.role && +s.c > 0 && +s.g >= 1 && +s.g <= 12;
 async function xsPay(uid, sch) {
-  const c = +(sch && sch.c) || 0; if (!c || c === XS_SCHOOL) return 0;
+  if (!isStudentSch(sch) || +sch.c === XS_SCHOOL) return 0;
   const r = String(((await db.doc(`stats/${uid}`).get()).data() || {}).ref || '');
   if (!/^[A-Za-z0-9]{20,40}$/.test(r) || r === uid) return 0;
   const jref = db.doc(`refs/${r}/joined/${uid}`), wref = db.doc(`wallet/${r}`);
   const [j0, rs] = await Promise.all([jref.get(), db.doc(`users/${r}/meta/school`).get()]);
   const at = j0.exists ? +j0.data().at || 0 : 0;
   if (!j0.exists || j0.data().xs || j0.data().manual || at < XS_FROM) return 0;
-  if (+((rs.data() || {}).c) !== XS_SCHOOL) return 0;
+  if (!isStudentSch(rs.data()) || +rs.data().c !== XS_SCHOOL) return 0;
   return db.runTransaction(async tx => {
     const [j, wsn] = await Promise.all([tx.get(jref), tx.get(wref)]);
     if (!j.exists || j.data().xs) return 0;

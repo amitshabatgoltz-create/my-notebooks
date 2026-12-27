@@ -12882,7 +12882,7 @@ async function inviteSend(from) {
   window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
 }
 /* ===== חבר מבית ספר אחר (27.12.2026, עמית): מי שמיורם טהר-לב (כפר סבא) ומביא חבר מבית ספר אחר – 100 לומיקס ===== */
-// 20 מיד + 80 כשהחבר ממלא בית ספר אחר. השרת נותן (xsPay ב-functions/index.js – אותם מספרים שם).
+// 20 מיד + 80 כשהחבר בוחר בית ספר אחר כתלמיד (מורה/הורה – רק 20). השרת נותן (xsPay ב-functions/index.js – אותם מספרים שם).
 // מתי קופץ (עמית): בכל יום, אחרי שהוציאו לומיקס. קנו עוד שימוש (צילום, סיכום...) – אחרי שהשתמשו בו (useOne) וחזרו למסך הבית או לחנות;
 // קנו משהו לתמיד או מגן – מיד אחרי הקנייה. לא קופץ באמצע מחברת או שיחה עם העוזר.
 // לכל היותר פעם ב-7 ימים, עד XS_POPS פעמים בסך הכל. המפתח מתחיל ב-news: – נשמר בחשבון (SEEN_RE), אז לא קופץ שוב במכשיר אחר
@@ -12890,7 +12890,7 @@ const XS_SCHOOL = 482786, XS_NOW = 20, XS_BONUS = 80, XS_MAX = 10, XS_POPS = 4;
 let xsDone = 0, xsT = 0, xsArm = '';   // xsArm = סוג ה-AI שנקנה ועוד לא השתמשו בו
 function xsBought(k) { if (k) { xsArm = k; return; } xsDone = Date.now(); xsSoon(); }
 const xsGot = () => (wallet && +wallet.xsN) || 0;   // על כמה חברים מבית ספר אחר כבר קיבל (השרת סופר, עד XS_MAX בסך הכל)
-const xsMine = () => !!me && !!school && +school.c === XS_SCHOOL && xsGot() < XS_MAX;   // הגיע ל-1,000 – ההצעה נעלמת
+const xsMine = () => !!me && !!school && +school.c === XS_SCHOOL && +school.g >= 1 && xsGot() < XS_MAX;   // הגיע ל-1,000 – ההצעה נעלמת
 const xsKeys = () => { const a = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('news:xs-') && k.endsWith(':' + me.uid)) a.push(k); } } catch {} return a; };
 const xsRecent = k => k.some(x => Date.now() - fromKey(x.slice(8, 18)).getTime() < 7 * 864e5);   // קפץ ב-7 הימים האחרונים
 const xsToday = () => !!me && schLs('xsDay') === todayKey();
