@@ -9122,11 +9122,25 @@ function chatToNotebookHtml(b) {
 // השם לא נלקח מהשיחה (שם השיחה = השאלה של התלמיד), אלא מהכותרת הראשונה בתשובה
 function chatShareHtml(b) { const c = b.cloneNode(true); c.querySelectorAll('.cm-mem').forEach(x => x.remove()); return chatToNotebookHtml(c); }
 const chatShareTitle = h => { const t = document.createElement('div'); t.innerHTML = h; return ((t.querySelector('h1,h2,h3') || {}).textContent || '').trim().slice(0, 80) || 'הסבר מהעוזר הלימודי'; };
-// אין כפתור לתשובה קצרה, או כשהתשובה מדברת על התלמיד עצמו (השם שלו, ציונים, יומן, מערכת)
-const CHAT_PERSONAL = /(ה?ממוצע|ה?ציון|ה?ציונים|ה?יומן|ה?חוגים?|מערכת השעות|ה?כיתה|בית הספר|ה?מבחנים?) (שלך|שלכם)|ביומן|הציון ש(קיבלת|לך)|קיבלת \d|סיפרת לי/;
-function chatClassOk(b) {
-  const t = pageText(chatShareHtml(b)), n = firstName();
-  return t.length >= 120 && !CHAT_PERSONAL.test(t) && !(n.length > 1 && t.split(/[^\p{L}\p{N}'׳]+/u).some(w => w === n || w === 'ל' + n || w === 'ו' + n));
+// הכפתור רק מתחת לתשובה לימודית (הסבר, סיכום, תרגול). אין כפתור לתשובה קצרה, או כשהיא על התלמיד עצמו: השם, ציונים, יומן, מערכת, המבחנים שלו או תוכנית הלמידה שלו
+const CHAT_PERSONAL = new RegExp([
+  "(ממוצע|ציון|ציונים|יומן|חוג|חוגים|מערכת השעות|כיתה|בית הספר|מבחן|מבחנים|בוחן|בחנים|שיעורי הבית|לוח הזמנים|תוכנית|תוכנית הלמידה)( ה[א-ת]+)? (שלך|שלכם)",
+  "ביומן|הציון ש(קיבלת|לך)|קיבלת \\d|סיפרת לי|תוכני(ת|ות) (ה?למידה|ה?לימוד)|לו״ז|לו\"ז",
+  "יש (לך|לכם) [^.!?\\n]{0,30}(מבחן|מבחנים|בוחן|בחנים|שיעורי בית|ש\"ב|חוג|אימון|שיעור)",
+  "(מבחן|מבחנים|בוחן)[^.!?\\n]{0,40}(הבא שלך|היום|מחר|מחרתיים|ביום (ראשון|שני|שלישי|רביעי|חמישי|שישי)|בעוד \\S+ ימים|\\(?\\d{1,2}[./]\\d{1,2}(?![\\d./]))"
+].join('|'));
+// מה שהתלמיד שאל על עצמו – גם אם התשובה עצמה נראית כללית
+const CHAT_ASK_ME = /(מתי|אילו|איזה|כמה) [^?\n]{0,25}(מבחן|מבחנים|בוחן|שיעורי בית|ש"ב|חוג)|(מבחן|מבחנים|בוחן|ממוצע|ציון|ציונים|יומן|מערכת|מערכת השעות|חוגים)( ה[א-ת]+)? שלי|מה יש לי|יש לי (היום|מחר|השבוע)|תוכני(ת|ות) (ה?למידה|ה?לימוד)|תכנן לי|לו"ז/;
+function chatStudy(html) {
+  const t = document.createElement('div'); t.innerHTML = html;
+  if (t.querySelector('h1,h2,h3,table,pre,img,svg,.cm-math') || t.querySelectorAll('li').length > 1) return true;
+  return [...t.childNodes].map(x => x.textContent.trim()).filter(x => !x.endsWith('?')).join(' ').length >= 200;   // שיחה קצרה ושאלות לתלמיד זה לא הסבר
+}
+function chatClassOk(b, item) {
+  const h = chatShareHtml(b), t = pageText(h), n = firstName();
+  let k = chatHistory.indexOf(item); if (k < 0) k = chatHistory.length;
+  const ask = chatHistory.slice(0, k).reverse().find(m => m.role === 'me');
+  return t.length >= 120 && chatStudy(h) && !CHAT_PERSONAL.test(t) && !(ask && CHAT_ASK_ME.test(ask.text || '')) && !(n.length > 1 && t.split(/[^\p{L}\p{N}'׳]+/u).some(w => w === n || w === 'ל' + n || w === 'ו' + n));
 }
 function chatPlainText(b) {
   const c = b.cloneNode(true);
@@ -9203,7 +9217,7 @@ function chatTools(b, item, isLast) {
     try { const ref = doc(nbCol()); const now = Date.now(); await setDoc(ref, { title: chatTitle(chatHistory).slice(0, 60) || 'מהעוזר', color: '#5E5CE6', html: h, createdAt: now, updatedAt: now }); toast('נשמר כמחברת חדשה ✓'); } catch { toast('לא הצלחתי לשמור'); }
   });
   if (isLast) mk('refresh', 'תשובה אחרת', () => chatRegenerate());
-  if (!item.card && !item.sos && chatClassOk(b)) {
+  if (!item.card && !item.sos && chatClassOk(b, item)) {
     const x = mk('users', 'לשלוח את התשובה הזו לכיתה', () => { const h = chatShareHtml(b); pageSend({ kind: 'chat', html: h, title: chatShareTitle(h), nb: '' }); });
     x.classList.add('cm-cls'); x.append('לשלוח לכיתה');
   }
