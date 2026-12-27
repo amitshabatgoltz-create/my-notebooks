@@ -3207,7 +3207,7 @@ async function hcBuy(ids, btn, sum) {
       const x = hcGet(); x.lastBg = id; hcSave(x);
       track('shop_buy', { id: sid, p: hcPrice(id) });
     }
-    toast('הרקע שלך לתמיד ✓');
+    toast('הרקע שלך לתמיד ✓'); xsBought();
     window.Motion?.confetti?.();
   } catch (e) {
     const m = String(e && e.message || '');
@@ -7654,6 +7654,7 @@ async function loadUsage() {
 async function usageLeft(k) { await refreshUnlimited(); if (isUnlimited()) return Infinity; const u = await loadUsage(); return Math.max(0, DAILY[k] - (u[k] || 0)); }
 // המונה בשרת יכול רק לעלות: באותו יום מוסיפים (increment), ביום חדש כותבים מסמך חדש
 function useOne(k, count = 1) {
+  if (xsArm === k) { xsArm = ''; xsDone = Date.now(); }   // השתמש עכשיו במה שקנה בלומיקס
   track('ai_use', { kind: k, count }); statsAi(k, count);
   if (isUnlimited()) return;
   const tk = usageDay(); if (!usage || usage.day !== tk) usage = { day: tk };
@@ -11724,7 +11725,7 @@ const EARN_TX = { gift: 'מתנה מעמית', friendBack: 'על החברים ש
 // (24.11.2026) המשימות מתחלפות כל יום – אותה טבלה בשרת (QUEST_PAIRS). 'day' תמיד ראשון
 // (25.11.2026) משימה נספרת רק כשבאמת סיימו (הכניסו למחברת / עברו על כרטיסיות). השרת בודק שה-AI באמת הכין את זה היום
 let questCallFn = null;
-function questClaim(k) { if (!me) return; xsDone = Date.now(); try { if (!questCallFn) questCallFn = httpsCallable(getFunctions(fb, 'europe-west1'), 'questDone', { timeout: 20000 }); questCallFn({ k }).catch(() => {}); } catch {} }
+function questClaim(k) { if (!me) return; try { if (!questCallFn) questCallFn = httpsCallable(getFunctions(fb, 'europe-west1'), 'questDone', { timeout: 20000 }); questCallFn({ k }).catch(() => {}); } catch {} }
 const QUEST_DEF = { day: { t: 'להיכנס לאתר', done: 'נכנסת – הרצף נשמר' }, ocr: { t: 'לצלם לוח ולהכניס למחברת', done: 'צילמת לוח', go: 'לצלם' }, ask: { t: 'לשאול את העוזר שאלה', done: 'שאלת את העוזר', go: 'לשאול' }, fc: { t: 'להכין כרטיסיות ולעבור על 5', done: 'עברת על כרטיסיות', go: 'למחברות' }, sum: { t: 'לעשות סיכום ולשמור אותו', done: 'עשית סיכום', go: 'למחברות' }, nb: { t: 'לכתוב במחברת (לפחות 30 אותיות)', done: 'כתבת במחברת', go: 'למחברות' }, pr: { t: 'לעשות דף תרגול ולשמור אותו', done: 'עשית דף תרגול', go: 'לתרגל' } };
 const QUEST_PAIRS = [['ocr', 'fc'], ['ask', 'sum'], ['nb', 'ocr'], ['fc', 'ask'], ['sum', 'pr'], ['ocr', 'ask'], ['nb', 'fc'], ['pr', 'ask']];
 // כמה לומיקס כל צעד נותן – לפי EARN בשרת (לשנות בשניהם)
@@ -12251,7 +12252,7 @@ async function shopBuy(id, btn) {
     if (it.g === 'skin') { skinSet(id); toast(`העיצוב "${it.t}" שלך ✓`); }
     else if (it.g === 'perk') { toast(`${it.t} – שלך ✓`); refApply(); }
     else toast(it.k ? `${it.t} – אפשר להשתמש עכשיו ✓` : `${it.t} ✓`);
-    btn.closest('.bd-it')?.classList.add('bought');
+    btn.closest('.bd-it')?.classList.add('bought'); xsBought(it.k);
   } catch (e) {
     const m = String(e && e.message || '');
     toast(/no-chalk/.test(m) ? 'אין מספיק לומיקס' : /max-today/.test(m) ? 'הגעת למקסימום להיום' : /owned|has-shield/.test(m) ? 'כבר יש לך את זה' : 'לא הצלחתי לקנות, נסו שוב');
@@ -12807,14 +12808,16 @@ async function inviteSend(from) {
 }
 /* ===== חבר מבית ספר אחר (27.12.2026, עמית): מי שמיורם טהר-לב (כפר סבא) ומביא חבר מבית ספר אחר – 100 לומיקס ===== */
 // 20 מיד + 80 כשהחבר ממלא בית ספר אחר. השרת נותן (xsPay ב-functions/index.js – אותם מספרים שם).
-// מתי קופץ: חמישי מ-14:00 או שישי מ-10:00 (לפני שפוגשים חברים מהחוג ומהשכונה), רק אחרי שסיימו משהו (questClaim) וחזרו למסך הבית.
-// פעם בשבוע, עד XS_POPS פעמים בסך הכל. המפתח מתחיל ב-news: – נשמר בחשבון (SEEN_RE), אז לא קופץ שוב במכשיר אחר
-const XS_SCHOOL = 482786, XS_NOW = 20, XS_BONUS = 80, XS_MAX = 10, XS_POPS = 4, XS_WHEN = { 4: 14, 5: 10 };   // יום בשבוע: מאיזו שעה
-let xsDone = 0, xsT = 0;
+// מתי קופץ (עמית): בכל יום, אחרי שהוציאו לומיקס. קנו עוד שימוש (צילום, סיכום...) – אחרי שהשתמשו בו (useOne) וחזרו למסך הבית או לחנות;
+// קנו משהו לתמיד או מגן – מיד אחרי הקנייה. לא קופץ באמצע מחברת או שיחה עם העוזר.
+// לכל היותר פעם ב-7 ימים, עד XS_POPS פעמים בסך הכל. המפתח מתחיל ב-news: – נשמר בחשבון (SEEN_RE), אז לא קופץ שוב במכשיר אחר
+const XS_SCHOOL = 482786, XS_NOW = 20, XS_BONUS = 80, XS_MAX = 10, XS_POPS = 4;
+let xsDone = 0, xsT = 0, xsArm = '';   // xsArm = סוג ה-AI שנקנה ועוד לא השתמשו בו
+function xsBought(k) { if (k) { xsArm = k; return; } xsDone = Date.now(); xsSoon(); }
 const xsGot = () => (wallet && +wallet.xsN) || 0;   // על כמה חברים מבית ספר אחר כבר קיבל (השרת סופר, עד XS_MAX בסך הכל)
 const xsMine = () => !!me && !!school && +school.c === XS_SCHOOL && xsGot() < XS_MAX;   // הגיע ל-1,000 – ההצעה נעלמת
 const xsKeys = () => { const a = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('news:xs-') && k.endsWith(':' + me.uid)) a.push(k); } } catch {} return a; };
-const xsWeek = () => { const d = new Date(); d.setDate(d.getDate() - d.getDay()); return 'news:xs-' + key(d) + ':' + me.uid; };   // יום ראשון של השבוע
+const xsRecent = k => k.some(x => Date.now() - fromKey(x.slice(8, 18)).getTime() < 7 * 864e5);   // קפץ ב-7 הימים האחרונים
 const xsToday = () => !!me && schLs('xsDay') === todayKey();
 const xsTx = `${XS_NOW} כשהחבר נרשם, ועוד ${XS_BONUS} כשהוא בוחר באתר את בית הספר שלו.`;
 const xsCard = () => `<div class="card fr-amb xs-card"><span class="fr-amb-ic xs-ic"><svg aria-hidden="true"><use href="#i-lumix"/></svg></span><div><b>${XS_NOW + XS_BONUS} לומיקס על כל חבר מבית ספר אחר</b><small>${xsTx} עד ${(XS_MAX * (XS_NOW + XS_BONUS)).toLocaleString('he-IL')} לומיקס בסך הכל${xsGot() ? ` · קיבלת על ${xsGot()} מתוך ${XS_MAX}` : ''}.</small></div><button type="button" class="btn btn-primary xs-go">לשלוח לחבר</button></div>`;
@@ -12823,12 +12826,11 @@ function xsSoon(left = 8) {
   clearTimeout(xsT);
   if (!xsMine() || !xsDone) return;
   xsT = setTimeout(() => {
-    const now = new Date(), from = XS_WHEN[now.getDay()];
-    if (!xsMine() || from === undefined || now.getHours() < from || Date.now() - xsDone > 30 * 60000 || schLs('newsDay') === todayKey()) return;
-    const k = xsKeys(), wk = xsWeek(); if (k.includes(wk) || k.length >= XS_POPS) return;
-    if ($('home').classList.contains('hidden')) return;   // יחזור כשחוזרים למסך הבית
+    if (!xsMine() || Date.now() - xsDone > 60 * 60000) return;
+    const k = xsKeys(); if (k.length >= XS_POPS || xsRecent(k)) return;
+    if ($('home').classList.contains('hidden') && $('shopView').classList.contains('hidden')) return;   // יחזור כשחוזרים למסך הבית או לחנות
     if (document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap, .gift-wrap, .pg-pop, #hcPanel')) { if (left) xsSoon(left - 1); return; }
-    try { localStorage.setItem(wk, '1'); } catch {} schLs('newsDay', todayKey()); schLs('xsDay', todayKey());
+    try { localStorage.setItem('news:xs-' + todayKey() + ':' + me.uid, '1'); } catch {} schLs('newsDay', todayKey()); schLs('xsDay', todayKey());
     track('xs_pop', { n: k.length + 1 }); xsDialog();
   }, 2500);
 }
@@ -12845,7 +12847,7 @@ function xsDialog() {
     row.append(go, no); d.appendChild(row);
   });
 }
-if (location.hostname === 'localhost') window.__xsTest = (what, c = XS_SCHOOL) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; school = { c, n: 'בדיקה', g: 8, k: 3 }; if (what === 'pop') xsDialog(); if (what === 'soon') { xsDone = Date.now(); xsSoon(); } return xsMine(); };   // רק לבדיקה מקומית
+if (location.hostname === 'localhost') window.__xsTest = (what, c = XS_SCHOOL, k) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; school = { c, n: 'בדיקה', g: 8, k: 3 }; if (what === 'pop') xsDialog(); if (what === 'buy') xsBought(k); if (what === 'use') { useOne(k); xsSoon(); } return xsMine(); };   // רק לבדיקה מקומית
 async function inviteDialog() {
   if (!me) return;
   track('invite', {});
