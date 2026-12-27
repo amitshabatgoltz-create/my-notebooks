@@ -3536,7 +3536,19 @@ function aiModel(name, generationConfig) {
   return { generateContent: async (...a) => (await real()).generateContent(...a), generateContentStream: async (...a) => (await real()).generateContentStream(...a) };
 }
 // מתנהג כמו המודל של Firebase AI (generateContent / generateContentStream), אבל דרך השרת
-const aiSend = async b => { await appCheckReady; try { return await aiCall(b); } catch (e) { if (!acRejected(e)) throw e; await acRenew(); return aiCall(b); } };
+const aiSend = async b => { await appCheckReady; try { return await aiCall(b); } catch (e) { aiAgeNote(e, b); if (!acRejected(e)) throw e; await acRenew(); return aiCall(b); } };
+// (27.12.2026, עמית) עם OpenAI ה-AI פתוח רק מכיתה מסוימת (השרת מחליט: aiGate). age-closed:8 = הכיתה נמוכה מדי, age-grade:8 = עוד לא נבחרה כיתה
+const aiAgeWhy = m => {
+  const x = /age-(closed|grade):(\d+)/.exec(String(m || '')); if (!x) return '';
+  const g = GRADE_HE[x[2] - 1] || '';
+  return x[1] === 'closed' ? `כלי ה-AI פתוחים רק מכיתה ${g} ומעלה, בגלל כללי הגיל של חברת ה-AI. כל שאר האתר פתוח לך כרגיל.` : `כדי להשתמש ב-AI צריך קודם לבחור בית ספר וכיתה. ה-AI פתוח מכיתה ${g} ומעלה.`;
+};
+// חלונות של ייבוא וכרטיסיות מציגים הודעה כללית, אז הסיבה האמיתית מופיעה גם למטה
+function aiAgeNote(e, b) {
+  const m = String((e && e.message) || ''), w = aiAgeWhy(m); if (!w) return;
+  if (/age-grade/.test(m)) toastAction('ה-AI נפתח אחרי שבוחרים כיתה', 'לבחור עכשיו', () => schoolDialog());
+  else if (['imp', 'fc'].includes(b.kind)) toast(w);
+}
 function aiServerModel(name, cfg) {
   if (!aiCall) aiCall = httpsCallable(getFunctions(fb, 'europe-west1'), 'ai', { timeout: 300000 });
   // Gemini 3.5 Flash-Lite מתעלם מ-thinkingBudget וחושב "מינימום" כברירת מחדל. מתרגמים לרמה שהוא כן מבין (השרת מעביר אותה, ואם המודל לא מקבל – חוזר לישן)
@@ -3554,7 +3566,7 @@ function aiServerModel(name, cfg) {
         for (let again = false; ; again = true) {
           let got = false; cur.data.catch(() => {});
           try { for await (const c of cur.stream) { got = true; yield chunk(c || {}); } break; }
-          catch (e) { if (got || again || !acRejected(e)) throw e; await acRenew(); cur = await aiCall.stream(b); }
+          catch (e) { aiAgeNote(e, b); if (got || again || !acRejected(e)) throw e; await acRenew(); cur = await aiCall.stream(b); }
         }
         try { const d = await cur.data; aiLastSrc = (d && d.src) || []; } catch {}
       })() };
@@ -3701,16 +3713,17 @@ function showAiError(e, title = 'לא הצלחתי ליצור סיכום') {
   const code = String(e && e.code || '');
   let why = title + '. נסה שוב בעוד דקה.';
   // תמונה לטקסט: בעיות בקובץ עצמו (נבדקות לפני שהוא נשלח)
-  if (msg === 'heic') why = 'התמונה שמורה בפורמט HEIC של אייפון, והדפדפן הזה לא מצליח לפתוח אותה. אפשר לצלם ישר מהאתר בטלפון, או לשמור את התמונה כ-JPG ולנסות שוב.';
+  if (aiAgeWhy(msg)) why = aiAgeWhy(msg);
+  else if (msg === 'heic') why = 'התמונה שמורה בפורמט HEIC של אייפון, והדפדפן הזה לא מצליח לפתוח אותה. אפשר לצלם ישר מהאתר בטלפון, או לשמור את התמונה כ-JPG ולנסות שוב.';
   else if (msg === 'bad-image') why = 'לא הצלחתי לפתוח את הקובץ כתמונה. נסה תמונה רגילה (JPG או PNG) או צילום מסך.';
   else if (msg === 'not-image') why = 'אפשר להעלות כאן רק תמונה או PDF.';
   else if (/too-big|pdf-big|payload|413|request entity/i.test(msg)) why = 'הקבצים גדולים מדי. נסה פחות תמונות בפעם אחת, או PDF קטן יותר.';
-  else if (/blocked: RECITATION|RECITATION/.test(msg)) why = 'זה נראה כמו עמוד מספר מודפס, ו-Google לא מאפשר להעתיק עמוד שלם מילה במילה. נסה לצלם רק חלק מהעמוד.';
-  else if (/blocked: (SAFETY|PROHIBITED|BLOCKLIST|OTHER|IMAGE_SAFETY)/.test(msg)) why = 'Google לא הסכים לקרוא את התמונה הזו. נסה תמונה אחרת, או לצלם רק את הטקסט.';
+  else if (/blocked: RECITATION|RECITATION/.test(msg)) why = 'זה נראה כמו עמוד מספר מודפס, וה-AI לא מאפשר להעתיק עמוד שלם מילה במילה. נסה לצלם רק חלק מהעמוד.';
+  else if (/blocked: (SAFETY|PROHIBITED|BLOCKLIST|OTHER|IMAGE_SAFETY)/.test(msg)) why = 'ה-AI לא הסכים לקרוא את התמונה הזו. נסה תמונה אחרת, או לצלם רק את הטקסט.';
   else if (/bad-part|bad-parts|unsupported|mime/i.test(msg)) why = 'סוג הקובץ לא נתמך. נסה תמונה רגילה (JPG או PNG) או PDF.';
   else if (/deadline|timeout|timed out/i.test(msg + code)) why = 'זה לקח יותר מדי זמן. נסה תמונה אחת בכל פעם, או מצב "מהיר".';
   else if (/failed to fetch|network|unavailable|offline/i.test(msg + code) || (typeof navigator !== 'undefined' && navigator.onLine === false)) why = 'אין חיבור טוב לאינטרנט. בדוק את החיבור ונסה שוב.';
-  else if (/gemini-credits|prepayment|credits? (are )?depleted/i.test(msg)) why = 'נגמר הקרדיט של Gemini באתר. זה יחזור לעבוד אחרי שמנהל האתר יטען קרדיט.';
+  else if (/gemini-credits|prepayment|credits? (are )?depleted/i.test(msg)) why = 'נגמר הקרדיט של ה-AI באתר. זה יחזור לעבוד אחרי שמנהל האתר יטען קרדיט.';
   else if (/^app-check/.test(msg)) why = 'הדפדפן לא הצליח לאשר שהבקשה מגיעה מהאתר, ולכן ה-AI לא ענה. תרענן את הדף ונסה שוב. אם זה חוזר, כבה חוסם פרסומות או נסה רשת אחרת. השימוש לא נספר לך.';
   else if (/unauthenticated|login/i.test(msg + code)) why = 'צריך להתחבר מחדש לחשבון. רענן את הדף ונסה שוב.';
   else if (msg === 'empty') why = 'לא חזרה תשובה. נסה שוב, או צילום ברור יותר.';
@@ -7084,7 +7097,7 @@ async function testsDialog(fromFile) {   // fromFile: נבחר כבר בלחיצ
         st.textContent = `✓ מצאתי ${items.length} ${items.length === 1 ? 'פריט' : 'פריטים'}. ${nNew ? 'תבדוק שהתאריכים נכונים ותלחץ "הוספה ליומן".' : 'כולם כבר ביומן או שכבר עברו.'}`;
         up.classList.add('small'); paint();
       } catch (e) { console.error(e); stop(); track('tests_fail', { why: String((e && (e.code || e.message)) || '').slice(0, 80) });
-        st.textContent = /busy|unavailable|503|overloaded|high demand/i.test(String(e && (e.code + ' ' + e.message))) ? 'גוגל (ה-AI) עמוסים מאוד עכשיו. נסה שוב בעוד דקה – בדרך כלל זה עובר.' : e.code === 'type' ? 'את סוג הקובץ הזה אי אפשר לקרוא. נסה תמונה, PDF, Word או Excel.' : e.code === 'big' ? 'הקובץ גדול מדי. נסה צילום מסך במקום.' : `לא הצלחתי לקרוא את הקובץ. נסה שוב, או צילום מסך ברור. (${String((e && (e.code || e.message)) || '').replace(/^functions\//, '').slice(0, 60)})`; }
+        st.textContent = /busy|unavailable|503|overloaded|high demand/i.test(String(e && (e.code + ' ' + e.message))) ? 'ה-AI עמוס מאוד עכשיו. נסה שוב בעוד דקה – בדרך כלל זה עובר.' : e.code === 'type' ? 'את סוג הקובץ הזה אי אפשר לקרוא. נסה תמונה, PDF, Word או Excel.' : e.code === 'big' ? 'הקובץ גדול מדי. נסה צילום מסך במקום.' : `לא הצלחתי לקרוא את הקובץ. נסה שוב, או צילום מסך ברור. (${String((e && (e.code || e.message)) || '').replace(/^functions\//, '').slice(0, 60)})`; }
       up.disabled = false;
     };
     d.querySelector('#tsFile').onchange = ev => { const f = ev.target.files[0]; ev.target.value = ''; readTests(f); };
@@ -10310,22 +10323,23 @@ function chatWhy(e) {
   const m = String(e && (e.message || e.code) || '');
   const detail = m.replace(/^.*?https?:\/\/\S+:\s*/, '').replace(/\s*\(AI\/[\w-]+\)\s*$/, '');
   let why = 'לא הצלחתי לענות. נסה שוב בעוד דקה.';
+  if (aiAgeWhy(m)) return aiAgeWhy(m);
   if (/^app-check/.test(m)) return `${'הדפדפן לא הצליח לאשר שהבקשה מגיעה מהאתר, ולכן ה-AI לא ענה. תרענן את הדף ונסה שוב. אם זה חוזר, כבה חוסם פרסומות או נסה רשת אחרת. ההודעה לא נספרה לך.'}\n\nפרטים לבדיקה: ${m}`;
-  if (chatStatus(e) === 404) why = 'המודל של Gemini שהאתר משתמש בו כבר לא זמין. צריך לעדכן את האתר.';
-  else if (chatBusyErr(e)) return 'גוגל (שמפעילים את העוזר) עמוסים מאוד עכשיו, וגם אחרי כמה ניסיונות לא הצלחתי לקבל תשובה. נסה שוב בעוד דקה או שתיים – זה בדרך כלל עובר מהר. ההודעה לא נספרה לך.';
-  else if (e && e.blocked === 'RECITATION') why = 'Gemini עצר את התשובה כי היא מעתיקה טקסט מוגן, וזה קורה לפעמים עם חומר מספר. נסה לבקש הסבר במילים אחרות, או להדביק חלק קטן יותר.';
-  else if (e && /MALFORMED|UNEXPECTED/.test(e.blocked || '')) why = 'Gemini התבלבל בתשובה הזאת. נסה לשלוח שוב, זה בדרך כלל עובר בפעם השנייה.';
-  else if (e && e.blocked) why = 'Gemini סירב לענות על הטקסט הזה. נסה לנסח אחרת, או להדביק חלק קטן יותר.';
+  if (chatStatus(e) === 404) why = 'מודל ה-AI שהאתר משתמש בו כבר לא זמין. צריך לעדכן את האתר.';
+  else if (chatBusyErr(e)) return 'ה-AI עמוס מאוד עכשיו, וגם אחרי כמה ניסיונות לא הצלחתי לקבל תשובה. נסה שוב בעוד דקה או שתיים – זה בדרך כלל עובר מהר. ההודעה לא נספרה לך.';
+  else if (e && e.blocked === 'RECITATION') why = 'ה-AI עצר את התשובה כי היא מעתיקה טקסט מוגן, וזה קורה לפעמים עם חומר מספר. נסה לבקש הסבר במילים אחרות, או להדביק חלק קטן יותר.';
+  else if (e && /MALFORMED|UNEXPECTED/.test(e.blocked || '')) why = 'ה-AI התבלבל בתשובה הזאת. נסה לשלוח שוב, זה בדרך כלל עובר בפעם השנייה.';
+  else if (e && e.blocked) why = 'ה-AI סירב לענות על הטקסט הזה. נסה לנסח אחרת, או להדביק חלק קטן יותר.';
   else if (/site-cap/.test(m)) why = 'העוזר הגיע לתקרה היומית של כל האתר. מחר בבוקר אפשר שוב. ההודעה לא נספרה לך.';
   else if (/site-busy|gemini-quota/.test(m)) why = 'העוזר עמוס עכשיו – הרבה תלמידים שואלים בבת אחת. נסה שוב בעוד דקה. ההודעה לא נספרה לך.';
   else if (/daily-limit/.test(m)) why = 'נגמרו ההודעות לעוזר להיום. מחר אפשר שוב.';
   else if (/minute-limit/.test(m)) why = 'יותר מדי הודעות בבת אחת. חכה דקה ונסה שוב.';
-  else if (/gemini-credits|prepayment|credits? (are )?depleted/i.test(m)) why = 'נגמר הקרדיט של Gemini באתר (בחשבון Google AI Studio). העוזר יחזור לעבוד אחרי שמנהל האתר יטען קרדיט.';
+  else if (/gemini-credits|prepayment|credits? (are )?depleted/i.test(m)) why = 'נגמר הקרדיט של ה-AI באתר. העוזר יחזור לעבוד אחרי שמנהל האתר יטען קרדיט.';
   else if (/quota|429|RESOURCE_EXHAUSTED/i.test(m)) why = 'העוזר הגיע למגבלת השימוש של כל האתר. נסה שוב בעוד דקה. אם זה לא עובר, המכסה נגמרה להיום והיא מתחדשת בבוקר.';
-  else if (/too large|exceeds|token count|\b413\b/i.test(m)) why = 'הטקסט ארוך מדי בשביל Gemini. נסה להדביק חלק קטן יותר.';
+  else if (/too large|exceeds|token count|\b413\b/i.test(m)) why = 'הטקסט ארוך מדי בשביל ה-AI. נסה להדביק חלק קטן יותר.';
   else if (/timeout has expired|aborted/i.test(m)) why = 'לקח יותר מדי זמן. נסה להדביק חלק קטן יותר.';
-  else if (/app.?check|attestation|PERMISSION_DENIED|\b403\b/i.test(m)) why = 'החיבור ל-Gemini נחסם. תרענן פעמיים ונסה שוב.';
-  else if (/parse stream|failed to parse/i.test(m)) why = 'התשובה מ-Gemini נקטעה באמצע, גם אחרי כמה ניסיונות. נסה לשלוח שוב, ואם זה חוזר – הדבק חלק קטן יותר מהטקסט.';
+  else if (/app.?check|attestation|PERMISSION_DENIED|\b403\b/i.test(m)) why = 'החיבור ל-AI נחסם. תרענן פעמיים ונסה שוב.';
+  else if (/parse stream|failed to parse/i.test(m)) why = 'התשובה מה-AI נקטעה באמצע, גם אחרי כמה ניסיונות. נסה לשלוח שוב, ואם זה חוזר – הדבק חלק קטן יותר מהטקסט.';
   else if (/failed to fetch|networkerror/i.test(m)) why = 'אין חיבור לאינטרנט, או שהחיבור נפל באמצע. נסה שוב.';
   return `${why}${detail ? `\n\nפרטים לבדיקה: ${detail.slice(0, 200)}` : ''}${e && e.tried ? `\n${e.tried}` : ''}`;
 }
@@ -10450,7 +10464,7 @@ async function chatSend() {
         const what = /"QUIZ"/.test(t) ? 'מכין לך שאלון…' : /"SHEET"/.test(t) ? 'מכין לך דף חזרה…' : '';
         if (what) { b.classList.remove('typing'); b.classList.add('making'); b.textContent = what; chatScroll(); }
       }
-    }, () => { b.classList.remove('typing'); b.textContent = 'גוגל (שמפעילים את העוזר) עמוסים עכשיו. מנסה עוד פעם אחת…'; }, short && !drawHint, deep || !!drawHint), stopP]);
+    }, () => { b.classList.remove('typing'); b.textContent = 'ה-AI עמוס עכשיו. מנסה עוד פעם אחת…'; }, short && !drawHint, deep || !!drawHint), stopP]);
     if (!me || me.uid !== uid) return;
     useOne('chat'); if (files.length) useOne('cf', files.length);
     const s = chatSplit(raw);
@@ -11127,7 +11141,7 @@ async function admCost(set) {
   const fd = first ? +first.slice(8, 10) : dNow, span = Math.max(1, dNow - fd + 1);
   const fc = c.usd / span * dim;   // תחזית לחודש: הממוצע היומי מאז שהתחלנו לספור × ימים בחודש
   const days = Array.from({ length: dim }, (_, i) => `${r.mon}-${String(i + 1).padStart(2, '0')}`), max = Math.max(1e-9, ...days.map(k => (c.d[k] || {}).usd || 0));
-  const MN = { 'gemini-3_5-flash': '3.5 Flash (חכם)', 'gemini-3_5-flash-lite': '3.5 Flash-Lite (מהיר)', 'gemini-3_1-flash-lite': '3.1 Flash-Lite (גיבוי)', 'gemini-3-flash-preview': '3 Flash (גיבוי חכם)', 'gemini-2_5-flash': '2.5 Flash (גיבוי חכם)' };
+  const MN = { 'gemini-3_5-flash': '3.5 Flash (חכם)', 'gemini-3_5-flash-lite': '3.5 Flash-Lite (מהיר)', 'gemini-3_1-flash-lite': '3.1 Flash-Lite (גיבוי)', 'gemini-3-flash-preview': '3 Flash (גיבוי חכם)', 'gemini-2_5-flash': '2.5 Flash (גיבוי חכם)', 'gpt-6_2-sol': 'OpenAI Sol (חכם)', 'gpt-6-luna': 'OpenAI Luna (מהיר)', 'gpt-image-2_6-flare': 'OpenAI תמונות' };
   const models = Object.entries(c.m).sort((a, b) => b[1].usd - a[1].usd);
   const kinds = Object.entries(c.k || {}).sort((a, b) => b[1].usd - a[1].usd);
   const kn = k => USE_NAME[k] || (k === 'img' ? 'יצירת תמונה' : k === 'imp' ? 'ייבוא' : k);
@@ -11141,11 +11155,27 @@ async function admCost(set) {
     <div class="adm-bars" role="img" aria-label="עלות לפי יום החודש">${days.map(k => { const v = (c.d[k] || {}).usd || 0; return `<div class="adm-bar" title="${esc(k.slice(8))}: ₪${ilsOf(v)}">${v ? `<b>${ilsOf(v)}</b>` : ''}<i style="height:${v ? Math.max(6, v / max * 86) : 0}%"></i></div>`; }).join('')}</div>
     ${models.length ? `<div class="adm-dev">${models.map(([m, v]) => `<div class="adm-dev-row"><span class="adm-dev-n">${esc(MN[m] || m.replace(/_/g, '.'))}</span><span class="gb-track"><i style="width:${c.usd ? Math.max(2, v.usd / c.usd * 100) : 0}%"></i></span><b>₪${ilsOf(v.usd)}</b><small>${v.n}</small></div>`).join('')}</div>` : '<p class="noev">עוד אין נתונים החודש.</p>'}
     ${kinds.length ? `<h4>לפי כלי</h4><div class="adm-ai">${kinds.map(([k, v]) => `<div><b>₪${ilsOf(v.usd)}</b><span>${esc(kn(k))} · ${v.n}</span></div>`).join('')}</div>` : ''}
-    <p class="muted-s">לפי מספר הטוקנים של כל תשובה × המחיר בתשלום של גוגל, בדולר ×${USD_ILS}. לא כולל חיפוש בגוגל מתוך העוזר. סופר מ-11.12.2026${daysWith ? '' : ' – יתמלא מהבקשה הבאה'}. החשבון האמיתי: <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">Google Cloud → Billing</a>.</p></div>
+    <p class="muted-s">לפי מספר הטוקנים של כל תשובה × המחיר בתשלום של החברה, בדולר ×${USD_ILS}. ב-Gemini לא כולל חיפוש בגוגל מתוך העוזר. סופר מ-11.12.2026${daysWith ? '' : ' – יתמלא מהבקשה הבאה'}. החשבון האמיתי: <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">Google Cloud → Billing</a>${r.provider && r.provider !== 'gemini' ? ' ו-<a href="https://platform.openai.com/usage" target="_blank" rel="noopener">OpenAI → Usage</a>' : ''}.</p></div>
+  ${r.provider ? `<div class="card adm-pro"><h3>איזה AI עונה באתר</h3>
+    <p><select id="admProv" aria-label="איזה AI עונה באתר"><option value="gemini">Gemini של גוגל, לכולם</option><option value="test">OpenAI רק למנהלים (בדיקה)</option><option value="openai">OpenAI לכולם</option></select></p>
+    <p><label for="admGrade">עם OpenAI, ה-AI פתוח: </label><select id="admGrade"><option value="0" disabled>לא נבחר</option>${[7, 8, 9, 10].map(g => `<option value="${g}">מכיתה ${GRADE_HE[g - 1]}</option>`).join('')}</select></p>
+    <label class="adm-sw"><input type="checkbox" id="admNoGr" ${r.noGrade ? 'checked' : ''}> פתוח גם למי שלא בחר כיתה</label>
+    <p class="muted-s">OpenAI לא מרשים לשלוח מידע של ילדים מתחת לגיל 13 בלי אישור מיוחד מהם. בתשפ"ז תלמידי כיתה ז׳ הם ילידי 2014, כלומר בני 12, ותלמידי כיתה ח׳ בני 13. מורים, הורים ומנהלים תמיד פתוח. השינוי תופס תוך דקה.</p></div>` : ''}
   <div class="card adm-pro"><h3>מנוע טוב יותר</h3>
     <label class="adm-sw"><input type="checkbox" id="admPro" ${r.pro ? 'checked' : ''}> <b>${r.pro ? 'דולק' : 'כבוי'}</b></label>
     <p>כשדולק: צילום לוח, סיכום, דף תרגול ועבודה מהמורה תמיד עם המודל החכם (3.5 Flash), בלי התקרה החינמית שלו. העוזר נשאר כמו שהוא (חכם בשאלות הראשונות, אחר כך מהיר). המכסה של כל ילד ותקרת האתר (${SITE_AI_DAY} ביום) לא משתנות.</p>
     <p class="muted-s">עלות: בערך ₪0.11 לפעולה במקום ₪0.02. בשימוש של היום – כמה שקלים בחודש. במקסימום (${SITE_AI_DAY} ביום, הכל בכלים האלה) – עד כ-₪830 בחודש. שימו לב: מתג החירום מנתק את החיוב ב-100 ₪ בחודש (התקציב ב-Google Cloud).</p></div>`;
+  if (r.provider) {
+    const pv = $('admProv'), gr = $('admGrade'); pv.value = r.provider; gr.value = String(r.minGrade || 0);
+    const names = { gemini: 'Gemini עונה לכולם', test: 'OpenAI עונה רק למנהלים', openai: 'OpenAI עונה לכולם' };
+    pv.onchange = () => {
+      if (pv.value === 'openai' && !r.minGrade) { toast('קודם בוחרים מאיזו כיתה ה-AI פתוח'); pv.value = r.provider; return; }
+      if (pv.value === 'openai' && !confirm('להעביר את כל המשתמשים ל-OpenAI?')) { pv.value = r.provider; return; }
+      const v = pv.value; pv.disabled = true; admCost({ provider: v }).then(() => toast(names[v]));
+    };
+    gr.onchange = () => { gr.disabled = true; admCost({ minGrade: +gr.value }).then(() => toast('נשמר ✓')); };
+    $('admNoGr').onchange = e => { e.target.disabled = true; admCost({ noGrade: e.target.checked }).then(() => toast('נשמר ✓')); };
+  }
   $('admPro').onchange = e => { const on = e.target.checked; e.target.disabled = true; admCost({ pro: on }).then(() => toast(on ? 'המנוע הטוב יותר דולק' : 'המנוע הטוב יותר כבוי')); };
 }
 async function admFeat(list, brought) {
