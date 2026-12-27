@@ -1737,6 +1737,125 @@ function frReplace(all) {
 $('findBtn').addEventListener('click', () => fr ? frClose() : findOpen());
 $('backBtn').addEventListener('click', () => { frClose(); closeEdPop(); });
 
+/* ===== שגיאות כתיב: קו אדום מתחת למילה, לחיצה מראה איך כותבים נכון (27.12.2026, עמית) =====
+   הבדיקה רצה כולה בדפדפן עם מילון עברי (spell/) – שום מילה לא נשלחת לשום מקום, גם לא ל-AI.
+   הקו הוא CSS Highlight – לא נוגע בטקסט של המחברת ולא נשמר. */
+const SP_DATA = 'spell/he.dat?v=1';   // מילון חדש = מספר חדש
+let sp = null, spLoading = null, spBad = [], spT = 0, spTyped = 0, spWords = [], spWordsUid = '', spFocus = false;
+const spOn = () => { try { return localStorage.getItem('spell') !== 'off'; } catch { return true; } };
+const spDoc = () => doc(db, 'users', me.uid, 'meta', 'spell');
+function spLoad() {
+  if (!spLoading) spLoading = import('./spell/spell.js' + new URL(import.meta.url).search).then(async m => { sp = await m.openSpell(SP_DATA); sp.WORD = m.WORD; spMine(); return sp; })
+    .catch(e => { console.warn('spell', e); setTimeout(() => { spLoading = null; }, 60000); return null; });
+  return spLoading;
+}
+// "זו לא שגיאה": מילים שהתלמיד לימד (שמות, כינויים) – בחשבון שלו, בכל המכשירים
+async function spMine() {
+  const uid = me ? me.uid : ''; if (spWordsUid === uid) return;
+  spWordsUid = uid; try { spWords = JSON.parse(localStorage.getItem('spWords:' + uid) || '[]'); } catch { spWords = []; }
+  sp?.setMine(spWords);
+  if (!uid) return;
+  try { const d = await getDoc(spDoc()); if (spWordsUid !== uid || !d.exists()) return; spWords = [...new Set([...spWords, ...(d.data().words || [])])].slice(-500); sp?.setMine(spWords); spSoon(0); } catch {}
+}
+function spLearn(w, back) {
+  w = sp.norm(w); spWords = spWords.filter(x => x !== w); if (!back) spWords.push(w);
+  spWords = spWords.slice(-500); sp.setMine(spWords);
+  try { localStorage.setItem('spWords:' + (me ? me.uid : ''), JSON.stringify(spWords)); } catch {}
+  if (me) setDoc(spDoc(), { words: spWords, updatedAt: Date.now() }).catch(() => {});
+  spSoon(0);
+}
+const SP_SKIP = '.cv,.pg-sheets,.blk-h,.katex,.file-chip,a[href],[data-frac],[contenteditable="false"],svg,button';
+const SP_BLOCK = /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|TD|TH|TR|TABLE|BR|HR|IMG)$/;
+// הטקסט של המחברת בקטעים: מילה שחצי ממנה מודגש היא עדיין מילה אחת
+function spRuns(root) {
+  const out = []; let cur = null;
+  const go = n => {
+    if (n.nodeType === 3) { if (n.nodeValue) { if (!cur) out.push(cur = { t: '', at: [] }); cur.at.push([n, cur.t.length]); cur.t += n.nodeValue; } return; }
+    if (n.nodeType !== 1) return;
+    if (n !== root && n.matches(SP_SKIP)) { cur = null; return; }
+    const b = SP_BLOCK.test(n.tagName); if (b) cur = null;
+    for (const c of n.childNodes) go(c);
+    if (b) cur = null;
+  };
+  go(root); return out;
+}
+function spScan() {
+  clearTimeout(spT); if (!HL_OK) return;
+  const ed = $('editor');
+  if (!edOpen() || !edCan() || !spOn()) { spBad = []; CSS.highlights.delete('sp-bad'); ed.spellcheck = true; return; }
+  const runs = spRuns(ed), all = runs.map(r => r.t).join(' ');
+  const he = (all.match(/[א-ת]/g) || []).length, en = (all.match(/[a-z]/gi) || []).length;
+  ed.spellcheck = !he || en > he * .25;   // מחברת באנגלית – הבדיקה של הדפדפן, כמו קודם; בעברית – רק שלנו, בלי קו כפול
+  if (!he) { spBad = []; CSS.highlights.delete('sp-bad'); return; }
+  if (!sp) { spLoad().then(x => x && spSoon(0)); return; }
+  spMine();
+  const s = getSelection(), typing = Date.now() - spTyped < 2500 && s.rangeCount && s.isCollapsed ? s.getRangeAt(0) : null;
+  const bad = []; let wait = false;
+  for (const r of runs) {
+    sp.WORD.lastIndex = 0;
+    for (let m; (m = sp.WORD.exec(r.t));) {
+      const w = m[0], a = m.index, z = a + w.length;
+      if (/[\w@#/\\]/.test(r.t[a - 1] || '') || /[\w@/\\]/.test(r.t[z] || '') || sp.ok(w)) continue;
+      const spot = (i, end) => { for (let k = r.at.length - 1; k >= 0; k--) { const [n, o] = r.at[k]; if (end ? o < i : o <= i) return [n, i - o]; } return [r.at[0][0], 0]; };
+      const q = document.createRange(); q.setStart(...spot(a)); q.setEnd(...spot(z, true));
+      if (typing && q.isPointInRange(typing.startContainer, typing.startOffset)) { wait = true; continue; }   // עדיין באמצע המילה
+      bad.push({ w, r: q }); if (bad.length >= 1500) break;
+    }
+  }
+  spBad = bad;
+  const h = new Highlight(...bad.map(x => x.r)); h.priority = -1; CSS.highlights.set('sp-bad', h);
+  if (wait) spT = setTimeout(spScan, 2600);
+}
+function spSoon(ms = 450) { if (!HL_OK) return; clearTimeout(spT); spT = setTimeout(spScan, ms); }
+new MutationObserver(l => { if (l.some(m => m.type !== 'attributes' || m.target === $('editor'))) spSoon(); }).observe($('editor'), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['contenteditable'] });
+$('editor').addEventListener('input', () => { spTyped = Date.now(); });
+$('editor').addEventListener('pointerdown', () => { spFocus = document.activeElement === $('editor'); });
+$('editor').addEventListener('click', e => {
+  if (!spBad.length || !edCan() || !getSelection().isCollapsed || e.target.closest('a[href]')) return;
+  const hit = spBad.find(x => [...x.r.getClientRects()].some(c => e.clientX >= c.left - 2 && e.clientX <= c.right + 2 && e.clientY >= c.top - 2 && e.clientY <= c.bottom + 4));
+  if (!hit) return;
+  // בטלפון הלחיצה הראשונה פותחת מקלדת והדף זז – מחכים שיעצור
+  if (!spFocus && matchMedia('(pointer:coarse)').matches) setTimeout(() => spPop(hit), 500); else spPop(hit);
+});
+function spPop(hit) {
+  if (!hit.r.startContainer.isConnected || sp.norm(hit.r.toString()) !== sp.norm(hit.w)) return;
+  const list = sp.suggest(hit.w), box = hit.r.getClientRects()[0]; if (!box) return;
+  const p = edPop(box, el => {
+    el.innerHTML = `<div class="ep-h">${list.length ? 'התכוונת ל...' : 'לא מצאתי מילה דומה'}</div>${list.map(w => `<button type="button" class="ep-item sp-w" data-w="${esc(w)}"><b>${esc(w)}</b></button>`).join('')}
+      <div class="sp-more"><button type="button" data-k="ok"><svg><use href="#i-check"/></svg>זו לא שגיאה</button><button type="button" data-k="off">לכבות את הקו האדום</button></div>`;
+    el.onclick = ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      closeEdPop();
+      if (b.dataset.w) { spFix(hit, b.dataset.w); track('spell_fix', {}); }
+      else if (b.dataset.k === 'ok') { spLearn(hit.w); toastAction(`לא אסמן יותר את "${hit.w}"`, 'ביטול', () => spLearn(hit.w, true)); }
+      else spToggle(false);
+    };
+  }, 'sp-pop');
+  // בטלפון: אם המקלדת מסתירה – החלונית מעל המילה
+  const vv = window.visualViewport, end = vv ? vv.offsetTop + vv.height : innerHeight;
+  if (p.getBoundingClientRect().bottom > end - 4) p.style.top = Math.max(8, box.top - p.offsetHeight - 6) + 'px';
+}
+function spFix(hit, w) {
+  const r = hit.r, a = r.startContainer, z = r.endContainer, from = r.startOffset;
+  if (!r.toString() || !edCan()) return;
+  if (a === z) a.replaceData(from, r.endOffset - from, w); else { r.deleteContents(); a.insertData(from, w); }   // נשאר בעיצוב של תחילת המילה
+  const c = document.createRange(); c.setStart(a, from + w.length); c.collapse(true);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(c);
+  spTyped = 0; markDirty(); spSoon(0);
+}
+function spToggle(on) {
+  try { if (on) localStorage.removeItem('spell'); else localStorage.setItem('spell', 'off'); } catch {}
+  spPaintBtn(); spScan(); track('spell_toggle', { on: on ? 1 : 0 });
+  toast(on ? 'הקו האדום לשגיאות כתיב דולק' : 'הקו האדום כבוי. מדליקים שוב בכפתור "שגיאות כתיב" בסרגל');
+}
+function spPaintBtn() { const b = $('spBtn'), on = spOn(); b.classList.toggle('hidden', !HL_OK); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+$('spBtn').addEventListener('click', () => spToggle(!spOn()));
+spPaintBtn();
+// בהדפסה וב-PDF בלי הקו האדום
+addEventListener('beforeprint', () => { if (HL_OK) CSS.highlights.delete('sp-bad'); });
+addEventListener('afterprint', () => spSoon(0));
+if (location.hostname === 'localhost') window.__spTest = () => ({ bad: spBad.map(x => x.w), sp });   // רק לבדיקה מקומית
+
 /* ---- מונה מילים בתחתית (וכמה מילים מסומנות, כמו ב-Docs) ---- */
 let statsT = 0;
 const wordsIn = t => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'׳״"\-]*/gu) || []).length;
@@ -1807,7 +1926,7 @@ const TIPS = {
   linkBtn: ['קישור', 'קישור לאתר, לסרטון או למסמך', 'Ctrl+K'], mathBtn: ['מתמטיקה', 'איקסים, חזקות, שורשים, שברים ומשוואות'], ocrBtn: ['תמונה לטקסט', 'מצלמים לוח או דף, והאתר מקליד'],
   sketchBtn: ['שרבוט', 'ציור חופשי ביד או בעכבר'], fileBtn: ['צירוף קובץ', 'PDF, Word, מצגת ועוד'], imgBtn: ['תמונה', 'מהמחשב או מהטלפון'],
   tableBtn: ['טבלה', 'בוחרים כמה שורות ועמודות'], boxBtn: ['תיבת טקסט', 'טקסט שמזיזים לכל מקום, או מסגרת צבעונית'], mmBtn: ['מפת מושגים', 'נושא באמצע ורעיונות מחוברים בקווים'], lineBtn: ['קו', 'קו או חץ שמזיזים ומסובבים'],
-  tlBtn: ['ציר זמן', 'אירועים לפי הסדר – להיסטוריה ותנ"ך'], findBtn: ['חיפוש והחלפה', 'מוצא מילה במחברת ומחליף אותה', 'Ctrl+F'],
+  tlBtn: ['ציר זמן', 'אירועים לפי הסדר – להיסטוריה ותנ"ך'], spBtn: ['שגיאות כתיב', 'קו אדום מתחת למילה עם טעות. לוחצים על המילה ורואים איך כותבים אותה נכון'], findBtn: ['חיפוש והחלפה', 'מוצא מילה במחברת ומחליף אותה', 'Ctrl+F'],
   undo: ['ביטול', 'מבטל את מה שעשית עכשיו', 'Ctrl+Z'], redo: ['ביצוע שוב', 'מחזיר את מה שביטלת', 'Ctrl+Y'], tbHelp: ['מה כל כפתור?', 'סיור קצר על הסרגל'],
 };
 const tipKey = b => b.id || b.dataset.cmd || (b.dataset.align && 'al-' + b.dataset.align) || b.dataset.b || '';

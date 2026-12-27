@@ -38,19 +38,19 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&family=Secular+One&family=Assistant:wght@400;700&family=Varela+Round&family=Amatic+SC:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1798394723">
+<link rel="stylesheet" href="style.css?v=1798402073">
 <script>try{if(localStorage.getItem('theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}
 /* נגישות: ההגדרות שנבחרו בתפריט הנגישות חלות מיד */try{var a=JSON.parse(localStorage.getItem('a11y')||'{}');for(var k in a)if(a[k])document.documentElement.classList.add('a11y-'+k+(a[k]===true?'':'-'+a[k]))}catch(e){}
 /* מי שהיה מחובר: מסך פתיחה במקום מסך הכניסה עד שהחיבור נבדק (app.js מוריד את זה). אם משהו נתקע – אחרי 15 שנ' חוזרים למסך הכניסה */try{if(localStorage.getItem('wasIn')==='1'){document.documentElement.classList.add('boot-in');setTimeout(function(){document.documentElement.classList.remove('boot-in')},15000)}}catch(e){}</script>
 <!-- טעינה מהירה: מורידים את Firebase ואת האתר במקביל, לא אחד אחרי השני -->
-<link rel="modulepreload" href="app.js?v=1798394723">
+<link rel="modulepreload" href="app.js?v=1798402073">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js" crossorigin>
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.1.0/firebase-functions.js" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <script src="gsap.min.js" defer></script>
-<script defer src="motion.js?v=1798394723"></script>
+<script defer src="motion.js?v=1798402073"></script>
 <!-- PostHog (שרת באירופה): כמה נכנסים, מאיפה הגיעו ועל מה לוחצים, בלי טקסט. הקלטות מסך כבויות (27.12.2026) – האתר מיועד לילדים. לא להדליק -->
 <script>
 !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagPayload isFeatureEnabled reloadFeatureFlags on onFeatureFlags onSessionId identify setPersonProperties group resetGroups reset get_distinct_id get_session_id alias set_config startSessionRecording stopSessionRecording captureException opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
@@ -115,6 +115,7 @@ posthog.init('phc_AJpd5fn8NX6u7fXGAdengrdzEuNfsKKhwk2WYBm3iFdT',{api_host:'https
   <symbol id="i-italic" viewBox="0 0 24 24"><path d="M10 4h8M6 20h8M14.5 4l-5 16"/></symbol>
   <symbol id="i-strike" viewBox="0 0 24 24"><path d="M4 12h16M16.5 6.5C15.6 5 14 4.3 12 4.3c-2.8 0-4.7 1.4-4.7 3.5 0 1.3.7 2.4 2.4 3.2M8 17.2c.9 1.6 2.6 2.5 4.8 2.5 2.9 0 4.9-1.5 4.9-3.7 0-.9-.3-1.7-.9-2.3"/></symbol>
   <symbol id="i-checklist" viewBox="0 0 24 24"><rect x="3.5" y="4" width="6" height="6" rx="1.5"/><path d="m4.8 16.5 1.6 1.6 3-3.2M13 7h8M13 17h8"/></symbol>
+  <symbol id="i-spell" viewBox="0 0 24 24"><path d="m5 9 4.5 4.5L19 4"/><path d="M3 19.5c1.5-2 3-2 4.5 0s3 2 4.5 0 3-2 4.5 0 3 2 4.5 0"/></symbol>
   <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 17 8.5 5l4.5 12M5.7 13h5.6M15 17v-4.5a2.5 2.5 0 0 1 5 0V17M20 14.5h-3.2a1.8 1.8 0 1 0 0 3.5c1.5 0 3.2-.8 3.2-2.5"/><path d="M3 21h18" stroke-width="2.6"/></symbol>
   <symbol id="i-quote" viewBox="0 0 24 24"><path d="M5 6v12M10 8h10M10 12h10M10 16h6"/></symbol>
   <symbol id="i-hr" viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M7 6h10M7 18h10" opacity=".45"/></symbol>
@@ -460,6 +461,7 @@ posthog.init('phc_AJpd5fn8NX6u7fXGAdengrdzEuNfsKKhwk2WYBm3iFdT',{api_host:'https
             <button id="tlBtn" type="button" title="ציר זמן" aria-label="ציר זמן"><svg><use href="#i-timeline"/></svg></button>
             <input id="imgInput" type="file" accept="image/*" multiple hidden>
             <span class="sep"></span>
+            <button type="button" id="spBtn" title="שגיאות כתיב: קו אדום מתחת למילה עם טעות" aria-label="סימון שגיאות כתיב"><svg><use href="#i-spell"/></svg></button>
             <button type="button" id="findBtn" title="חיפוש והחלפה (Ctrl+F)" aria-label="חיפוש והחלפה"><svg><use href="#i-search"/></svg></button>
             <button data-cmd="undo" title="ביטול (Ctrl+Z)" aria-label="ביטול"><svg><use href="#i-undo"/></svg></button>
             <button data-cmd="redo" title="ביצוע שוב (Ctrl+Y)" aria-label="ביצוע שוב"><svg><use href="#i-redo"/></svg></button>
@@ -591,6 +593,6 @@ posthog.init('phc_AJpd5fn8NX6u7fXGAdengrdzEuNfsKKhwk2WYBm3iFdT',{api_host:'https
 
 <div id="dialogRoot"></div>
 
-<script type="module" src="app.js?v=1798394723"></script>
+<script type="module" src="app.js?v=1798402073"></script>
 </body>
 </html>
