@@ -4574,3 +4574,29 @@ html[data-theme="dark"] .han{border-color:rgba(246,199,68,.3);box-shadow:0 22px 
 .page[data-bg] #editor table{background:var(--surface);position:relative}
 /* (15.12.2026) דפים: הדפדפן "מעגן" את הגלילה כשהשורות זזות בין דפים, וזה הקפיץ את המסך למטה בזמן כתיבה */
 html:has(#notebook:not(.hidden) .page[data-layout="pages"]),html:has(#notebook:not(.hidden) .page[data-layout="pages"]) body{overflow-anchor:none}
+
+/* לשלוח דף לכיתה + שאלה קצרה (27.12.2026) */
+.pg-pop{position:fixed;z-index:55;bottom:24px;inset-inline-start:24px;display:flex;align-items:center;gap:11px;max-width:min(430px,calc(100vw - 24px));padding:12px;border-radius:20px;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px -14px rgba(20,20,40,.35);animation:sknIn .45s cubic-bezier(.2,.8,.2,1) both}
+.pg-ic{flex:none;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.pg-ic svg{width:22px;height:22px}
+.pg-tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.pg-tx b{font-size:14.5px;font-weight:800}
+.pg-tx small{font-size:13px;color:var(--muted)}
+.pg-go{flex:none;padding:9px 15px;font-size:14px}
+.pg-l{display:block;font-size:13.5px;font-weight:700;margin:4px 0 6px}
+.pg-dlg .pg-prev{max-height:34vh;margin-top:12px;font-size:14.5px}
+.pg-dlg .btn svg{width:18px;height:18px;margin-inline-end:7px}
+.pg-dlg .btn.off{opacity:.5;cursor:default}
+.pg-login{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:13px 14px;border-radius:16px;background:var(--accent-soft);text-align:start}
+.pg-login b{display:block;font-size:16px}
+.pg-login div span{display:block;font-size:13.5px;color:var(--muted);line-height:1.45}
+#shPageStop{margin:0 0 18px}
+.frq{position:fixed;z-index:55;bottom:24px;inset-inline-end:24px;width:min(360px,calc(100vw - 24px));padding:16px;border-radius:20px;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px -14px rgba(20,20,40,.35);animation:sknIn .45s cubic-bezier(.2,.8,.2,1) both}
+.frq>b{display:block;font-size:16px;padding-inline-end:30px}
+.frq>small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.frq .skn-x{position:absolute;top:10px;inset-inline-end:10px}
+.frq-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.frq-a .btn{padding:9px 14px;font-size:14px}
+.frq-a .btn-ghost{border:1px solid var(--line);background:var(--bg)}
+.frq-a textarea{flex:1 1 100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:none}
+@media (max-width:820px){.pg-pop,.frq{bottom:calc(84px + env(safe-area-inset-bottom));inset-inline:12px;width:auto;max-width:none}}
