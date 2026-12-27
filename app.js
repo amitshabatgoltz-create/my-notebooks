@@ -3782,9 +3782,11 @@ const GRADE_HE = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז׳', 'ח׳'
 const classLabel = s => s && s.g ? GRADE_HE[s.g - 1] + (s.k ? s.k : '') : '';
 let school = null, schoolLoaded = false, schoolList = null, schAdult = '';
 // (27.12.2026, עמית) חובה לכל משתמש חדש: מי שנוצר אחרי SCH_MUST_FROM לא יכול להמשיך בלי בית ספר וכיתה (אין "דילוג").
-// מורה/הורה – כפתור "אני מורה / הורה" (meta/school.role, ובסטטיסטיקה sch.n = 'מורה'/'הורה' עם c=0, g=0). ותיקים – כמו קודם (אפשר לדלג)
+// (27.12.2026, עמית) מורה/הורה – גם בוחרים בית ספר (שבו מלמד / של הילד), בלי שכבה וכיתה: meta/school.role t|p, g=0;
+// בסטטיסטיקה אין מקום ל-role, אז sch.g=0 ו-sch.k = -1 מורה / -2 הורה (schRoleOf). ותיקים – כמו קודם (אפשר לדלג)
 const SCH_MUST_FROM = Date.parse('2026-12-27T16:00:00Z');
-const SCH_ADULT = { t: 'מורה', p: 'הורה' };
+const SCH_ADULT = { t: 'מורה', p: 'הורה' }, SCH_ROLE_K = { t: -1, p: -2 };
+const schRoleOf = s => !s || s.g ? '' : s.role && SCH_ADULT[s.role] ? s.role : s.k === -1 ? 't' : s.k === -2 ? 'p' : '';
 const schBorn = () => Date.parse(me && me.metadata && me.metadata.creationTime || '') || 0;
 const schMust = () => SCH_ON && !!me && !isAdmin() && schoolLoaded && !school && !schAdult && !shareParam && schBorn() >= SCH_MUST_FROM;
 let schMustT = 0;
@@ -3804,7 +3806,7 @@ async function schoolLoad() {
   if (!me) return; const uid = me.uid; school = null; schoolLoaded = false;
   try { const sn = await getDoc(schoolDoc()); if (!me || me.uid !== uid) return; // (29.11.2026, עמית) רק בית ספר מהרשימה (עם סמל). מי שכתב שם בעצמו – כאילו לא מילא, והחלון יקפוץ שוב
     const sd = sn.exists() ? sn.data() : null; if (sd && sd.n && !+sd.c) { try { localStorage.removeItem('schPop2:' + uid); localStorage.removeItem('schSkip2:' + uid); } catch {} }
-    school = sd && sd.n && +sd.c ? sd : null; schAdult = !school && sd && SCH_ADULT[sd.role] ? sd.role : '';
+    school = sd && sd.n && +sd.c ? sd : null; schAdult = schRoleOf(school);
     schoolLoaded = true; schoolPaint(); classLoad(); if (schMust()) schMustTick(); } catch {}
 }
 // כניסה = פתיחה של האתר, או חזרה אליו אחרי חצי שעה בלי להיות בו (כמו statsEnter)
@@ -4071,38 +4073,34 @@ function schoolFind(q) {
   return out.slice(0, 8);
 }
 if (location.hostname === 'localhost') window.__schTest = (first, must) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; schoolDialog(!!first, !!must); };   // רק לבדיקה מקומית
-// (27.12.2026) מורה או הורה – לא תלמיד, אז אין בית ספר וכיתה לבחור. נשמר כמו בית ספר (meta/school.role), כדי שהחלון לא יקפוץ שוב
-function schAdultPick(d) {
-  const box = d.querySelector('.sch-must'); if (!box) return;
-  box.innerHTML = `מי את/ה? <button type="button" class="chip-btn" data-r="t">מורה</button> <button type="button" class="chip-btn" data-r="p">הורה</button>`;
-  box.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => {
-    const r = b.dataset.r; box.querySelectorAll('button').forEach(x => x.disabled = true);
-    try {
-      await setDoc(schoolDoc(), { role: r, at: Date.now() });
-      schAdult = r; clearInterval(schMustT); schoolPaint(); closeDialog(); toast('נשמר ✓');
-      track('school_adult', { r });
-      if (!isAdmin()) setDoc(statsDoc(me.uid), { sch: { c: 0, n: SCH_ADULT[r], t: '', g: 0, k: 0 } }, { merge: true }).catch(() => {});
-    } catch { box.querySelectorAll('button').forEach(x => x.disabled = false); toast('לא הצלחתי לשמור. לנסות שוב?'); }
-  });
-}
 // (3.12.2026, אבא) first = בכניסה הראשונה של משתמש חדש, לפני ההיכרות: "לפני שמתחילים..."
 // (27.12.2026) must = חובה (משתמש חדש): בלי "דילוג", ואם החלון נסגר (Esc / לחיצה בחוץ) – schMustTick פותח אותו שוב
 function schoolDialog(first = false, must = false) {
-  let pick = school && +school.c ? { c: school.c, n: school.n, t: school.t || '' } : null, g = school ? school.g || 0 : 0, k = school ? school.k || 0 : 0;
+  let role = schRoleOf(school), pick = school && +school.c ? { c: school.c, n: school.n, t: school.t || '' } : null, g = school ? school.g || 0 : 0, k = school ? school.k || 0 : 0;
   dialog(d => {
     d.classList.add('sch-dlg');
     d.innerHTML = (first ? `<div class="sch-step">שלב 2 מתוך 2</div><h3>בית הספר והכיתה שלך</h3><p class="sch-first">כדי שנוכל לעדכן לך את מערכת השעות ואת לוח המבחנים של הכיתה – נא למלא את בית הספר והכיתה.</p><p class="muted-s">רק את/ה ומנהלי האתר רואים את זה.</p>`
       : `<h3>בית הספר והכיתה שלך</h3><p class="muted-s">ככה נוכל לחבר אותך לחברים מהכיתה. רק את/ה ומנהלי האתר רואים את זה.</p>`) + `
+      <div class="sch-role"><span class="sch-l">אני</span><button type="button" class="chip-btn" data-r="">תלמיד/ה</button><button type="button" class="chip-btn" data-r="t">מורה</button><button type="button" class="chip-btn" data-r="p">הורה</button></div>
       <label class="sch-l" for="schQ">בית ספר</label>
       <div class="sch-picked hidden"><span class="sch-pn" dir="auto"></span><button type="button" class="link sch-chg">שינוי</button></div>
       <div class="sch-search"><input id="schQ" type="search" dir="auto" autocomplete="off" placeholder="שם בית הספר או היישוב…"><div class="sch-res" role="listbox" aria-label="בתי ספר"></div></div>
-      <label class="sch-l">שכבה</label><div class="sch-grades">${GRADE_HE.map((x, i) => `<button type="button" class="chip-btn" data-g="${i + 1}">${x}</button>`).join('')}</div>
-      <div class="sch-kwrap hidden"><label class="sch-l">באיזו כיתה?</label><div class="sch-cls"></div></div>
-      ${must ? `<p class="sch-must muted-s"><button type="button" class="link" data-a="adult">אני מורה / הורה</button> · <button type="button" class="link" data-a="out">יציאה מהחשבון</button></p>` : ''}
+      <div class="sch-gwrap"><label class="sch-l">שכבה</label><div class="sch-grades">${GRADE_HE.map((x, i) => `<button type="button" class="chip-btn" data-g="${i + 1}">${x}</button>`).join('')}</div>
+      <div class="sch-kwrap hidden"><label class="sch-l">באיזו כיתה?</label><div class="sch-cls"></div></div></div>
+      ${must ? `<p class="sch-must muted-s"><button type="button" class="link" data-a="out">יציאה מהחשבון</button></p>` : ''}
       <div class="sch-btns">${must ? '' : `<button type="button" class="btn btn-ghost" data-a="x">${school ? 'סגירה' : first ? 'דילוג' : 'לא עכשיו'}</button>`}<button type="button" class="btn btn-primary" data-a="ok" disabled>שמירה</button></div>`;
     const q = d.querySelector('#schQ'), res = d.querySelector('.sch-res'), ok = d.querySelector('[data-a="ok"]'), picked = d.querySelector('.sch-picked'), search = d.querySelector('.sch-search');
     const kwrap = d.querySelector('.sch-kwrap'), kbox = d.querySelector('.sch-cls');
-    const valid = () => { ok.disabled = !(pick && pick.n && +pick.c && g); };
+    const valid = () => { ok.disabled = !(pick && pick.n && +pick.c && (g || role)); };
+    // (27.12.2026) מורה/הורה: רק בית ספר (שבו מלמד / של הילד), בלי שכבה וכיתה
+    const gwrap = d.querySelector('.sch-gwrap'), schL = d.querySelector('label[for="schQ"]');
+    const paintRole = () => {
+      d.querySelectorAll('[data-r]').forEach(b => b.classList.toggle('on', b.dataset.r === role));
+      gwrap.classList.toggle('hidden', !!role);
+      schL.textContent = role === 't' ? 'באיזה בית ספר את/ה מלמד/ת?' : role === 'p' ? 'בית הספר של הילד/ה' : 'בית ספר';
+      valid();
+    };
+    d.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { role = b.dataset.r; paintRole(); });
     const paintPick = () => {
       picked.classList.toggle('hidden', !pick); search.classList.toggle('hidden', !!pick);
       if (pick) picked.querySelector('.sch-pn').textContent = pick.n + (pick.t ? ' · ' + pick.t : '');
@@ -4135,19 +4133,18 @@ function schoolDialog(first = false, must = false) {
     d.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { g = +b.dataset.g; paintG(); });
     if (must) d.classList.add('sch-must-dlg');
     const xb = d.querySelector('[data-a="x"]'); if (xb) xb.onclick = () => { if (!school) schAskMark('x'); closeDialog(); };
-    const ab = d.querySelector('[data-a="adult"]'); if (ab) ab.onclick = () => schAdultPick(d);
     const ob = d.querySelector('[data-a="out"]'); if (ob) ob.onclick = async () => { track('school_must_out', {}); clearInterval(schMustT); closeDialog(); try { await flush(); } catch {} await signOut(auth); };
     ok.onclick = async () => {
       if (ok.disabled) return; ok.disabled = true;
-      const v = { c: +pick.c || 0, n: pick.n, t: pick.t || '', g, k };
+      const v = role ? { c: +pick.c || 0, n: pick.n, t: pick.t || '', g: 0, k: 0, role } : { c: +pick.c || 0, n: pick.n, t: pick.t || '', g, k };
       try {
         await setDoc(schoolDoc(), { ...v, at: Date.now() });
-        school = v; schAdult = ''; clearInterval(schMustT); schoolPaint(); closeDialog(); toast('נשמר ✓'); setTimeout(() => classLoad(true), 1500); try { localStorage.removeItem('clsInv'); } catch {}
-        track('school_save', { known: v.c ? 1 : 0, g });
-        if (!isAdmin()) setDoc(statsDoc(me.uid), { sch: v }, { merge: true }).catch(() => {});
+        school = v; schAdult = role; clearInterval(schMustT); schoolPaint(); closeDialog(); toast('נשמר ✓'); setTimeout(() => classLoad(true), 1500); try { localStorage.removeItem('clsInv'); } catch {}
+        track('school_save', { known: v.c ? 1 : 0, g, role: role || 's' });
+        if (!isAdmin()) setDoc(statsDoc(me.uid), { sch: role ? { c: v.c, n: v.n, t: v.t, g: 0, k: SCH_ROLE_K[role] } : v }, { merge: true }).catch(() => {});
       } catch { ok.disabled = false; toast('לא הצלחתי לשמור. לנסות שוב?'); }
     };
-    paintPick(); paintG();
+    paintPick(); paintG(); paintRole();
     if (!pick) setTimeout(() => q.focus(), 50);
   });
 }
@@ -10939,23 +10936,24 @@ function admSchools(list) {
   // (29.11.2026, עמית) לשונית משלה: כמה מילאו, לפי שכבה, לפי בית ספר וכיתה, ומי עוד לא מילא
   const now = Date.now(), wk = 7 * 864e5;
   const okSch = u => u.sch && u.sch.n && +u.sch.c, has = list.filter(okSch);
-  const adult = u => u.sch && !+u.sch.c && !u.sch.g && (u.sch.n === SCH_ADULT.t || u.sch.n === SCH_ADULT.p);
-  const no = list.filter(u => !okSch(u) && !adult(u)).sort((a, b) => (b.last || 0) - (a.last || 0));
+  const adult = u => okSch(u) && !!schRoleOf(u.sch);   // מורה/הורה: בית ספר בלי שכבה (sch.k = -1/-2)
+  const no = list.filter(u => !okSch(u)).sort((a, b) => (b.last || 0) - (a.last || 0));
   // (27.12.2026, עמית) הרשמה עם שלב חובה: כמה נרשמו מאז, כמה סיימו (בית ספר או מורה/הורה), וכמה נטשו באמצע – נתקעו בשלב בית הספר
   const nu = list.filter(u => (u.first || 0) >= SCH_MUST_FROM), nuOk = nu.filter(okSch).length, nuAd = nu.filter(adult).length;
-  const nuStuck = nu.filter(u => !okSch(u) && !adult(u)).sort((a, b) => (b.first || 0) - (a.first || 0));
+  const nuStuck = nu.filter(u => !okSch(u)).sort((a, b) => (b.first || 0) - (a.first || 0));
   const nuPct = nu.length ? Math.round(nuStuck.length / nu.length * 100) : 0;
   const signup = () => `<div class="card adm-sch"><h3>הרשמה – מי נטש באמצע</h3>
     <p class="muted-s">מאז ${new Date(SCH_MUST_FROM).toLocaleDateString('he-IL')} בית ספר וכיתה הם שלב חובה בהרשמה. נטשו = יצרו חשבון ולא סיימו את שלב בית הספר.</p>
-    <div class="adm-sch-sum"><div><b>${nu.length}</b><span>התחילו הרשמה</span></div><div><b>${nuOk + nuAd}</b><span>סיימו${nuAd ? ` (${nuAd} מורים/הורים)` : ''}</span></div><div class="no"><b>${nuStuck.length}</b><span>נטשו באמצע${nu.length ? ` (${nuPct}%)` : ''}</span></div></div>
+    <div class="adm-sch-sum"><div><b>${nu.length}</b><span>התחילו הרשמה</span></div><div><b>${nuOk}</b><span>סיימו${nuAd ? ` (${nuAd} מורים/הורים)` : ''}</span></div><div class="no"><b>${nuStuck.length}</b><span>נטשו באמצע${nu.length ? ` (${nuPct}%)` : ''}</span></div></div>
     ${nuStuck.length ? `<details class="adm-sch-no"><summary>מי נטש (${nuStuck.length})</summary><div class="adm-sch-nolist">${nuStuck.map(u => `<div><button type="button" class="link adm-user" data-uid="${esc(u.id)}" dir="auto">${esc(u.name || u.email || '–')}</button> <small class="muted-s">נרשם ${ago(u.first)}${u.last && u.last - u.first > 36e5 ? ` · נכנס לאחרונה ${ago(u.last)}` : ''}</small></div>`).join('')}</div></details>` : ''}
   </div>`;
   const noAct = no.filter(u => admOnAny(u, admKeys(7, 1))).length, pct = list.length ? Math.round(has.length / list.length * 100) : 0;
   const by = {}, gr = {};
   has.forEach(u => {
     const id = u.sch.c ? 'c' + u.sch.c : 'n' + schNorm(u.sch.n); const s = by[id] || (by[id] = { n: u.sch.n, t: u.sch.t || '', users: 0, cls: {} });
-    s.users++; const cl = classLabel(u.sch) || 'בלי כיתה'; s.cls[cl] = (s.cls[cl] || 0) + 1;
-    const g = u.sch.g ? GRADE_HE[u.sch.g - 1] : 'בלי שכבה'; gr[g] = (gr[g] || 0) + 1;
+    const ar = schRoleOf(u.sch), an = ar === 't' ? 'מורים' : ar === 'p' ? 'הורים' : '';
+    s.users++; const cl = an || classLabel(u.sch) || 'בלי כיתה'; s.cls[cl] = (s.cls[cl] || 0) + 1;
+    const g = an || (u.sch.g ? GRADE_HE[u.sch.g - 1] : 'בלי שכבה'); gr[g] = (gr[g] || 0) + 1;
   });
   const rows = Object.values(by).sort((a, b) => b.users - a.users);
   const gOrd = g => { const k = GRADE_HE.indexOf(g); return k < 0 ? 99 : k; };
