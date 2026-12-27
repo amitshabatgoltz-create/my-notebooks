@@ -11,6 +11,9 @@ const crypto = require('crypto');
 initializeApp();
 const db = getFirestore();
 const GEMINI_KEY = defineSecret('GEMINI_API_KEY');
+// (27.12.2026, עמית) ספק שני: OpenAI. המפתח נשמר רק כאן: firebase functions:secrets:set OPENAI_API_KEY. מי עונה נקבע ב-config/ai.provider (ראו onOpenai)
+const OPENAI_KEY = defineSecret('OPENAI_API_KEY');
+const oai = require('./openai');
 
 // כמה בקריאות ל-AI מותר ביום לכל סוג. זה קצת יותר מהמכסה שרואים באתר,
 // כי פעולה אחת לפעמים צריכה כמה קריאות (ניסיון חוזר, בדיקה כפולה של תמונה).
@@ -196,7 +199,7 @@ function cleanConfig(c) {
   return out;
 }
 
-async function takeGlobal(kind, owner) {
+async function takeGlobal(kind, owner, perMin = GLOBAL_PER_MIN) {
   const ref = db.doc('aiQuota/_site');
   const until = Date.now() + QUEUE_WAIT_MS;
   for (;;) {
@@ -206,7 +209,7 @@ async function takeGlobal(kind, owner) {
       const count = g.min === min ? (g.count || 0) : 0;
       const day = israelDay(), same = g.day === day;
       if (!owner && same && (g.today || 0) >= SITE_DAY_CAP) return 'cap';
-      if (count >= GLOBAL_PER_MIN) return false;
+      if (count >= perMin) return false;
       // גם ספירה יומית של כל האתר (לפי סוג), בשביל העמוד "ניהול האתר"
       const kinds = same && g.kinds ? { ...g.kinds } : {}; kinds[kind] = (kinds[kind] || 0) + 1;
       tx.set(ref, { min, count: count + 1, day, today: (same ? g.today || 0 : 0) + 1, kinds, prevDay: same ? g.prevDay || null : (g.day ? { day: g.day, today: g.today || 0 } : null) }); return true;
@@ -262,7 +265,12 @@ async function costAdd(model, u, kind) {
     if (!u || process.env.FAKE_AI === '1') return;
     const p = PRICE[model] || [1.5, 9];   // מודל לא מוכר – לפי היקר, ליתר ביטחון
     const i = +u.promptTokenCount || 0, o = (+u.candidatesTokenCount || 0) + (+u.thoughtsTokenCount || 0);
-    const usd = (i * p[0] + o * p[1]) / 1e6; if (!(usd >= 0)) return;
+    await costSave(model, (i * p[0] + o * p[1]) / 1e6, i, o, kind);
+  } catch (e) { console.warn('cost', String(e && e.message).slice(0, 100)); }
+}
+async function costSave(model, usd, i, o, kind) {
+  try {
+    if (!(usd >= 0) || process.env.FAKE_AI === '1') return;
     const inc = require('firebase-admin/firestore').FieldValue.increment, day = ilDate(), mk = model.replace(/\./g, '_'), k = String(kind || 'x');
     await db.doc(`aiCost/${day.slice(0, 7)}`).set({ usd: inc(usd), n: inc(1), d: { [day]: { usd: inc(usd), n: inc(1) } }, m: { [mk]: { usd: inc(usd), n: inc(1), i: inc(i), o: inc(o) } }, k: { [k]: { usd: inc(usd), n: inc(1) } } }, { merge: true });
   } catch (e) { console.warn('cost', String(e && e.message).slice(0, 100)); }
@@ -272,9 +280,96 @@ async function costAdd(model, u, kind) {
 const PRO_KINDS = ['ocr', 'sum', 'pr', 'qa'];
 let aiCfgC = null, aiCfgAt = 0;
 async function aiConfig() {
-  if (aiCfgC && Date.now() - aiCfgAt < 60000) return aiCfgC;
+  if (aiCfgC && Date.now() - aiCfgAt < (+process.env.AI_CFG_MS || 60000)) return aiCfgC;
   try { const s = await db.doc('config/ai').get(); aiCfgC = s.exists ? s.data() : { pro: true }; /* (11.12.2026, אבא אישר) בלי מסמך = דולק */ } catch { aiCfgC = aiCfgC || {}; }
   aiCfgAt = Date.now(); return aiCfgC;
+}
+
+// ===== OpenAI במקום Gemini (27.12.2026, עמית) =====
+// config/ai.provider: 'gemini' (או ריק) = כמו קודם. 'test' = רק המנהלים מקבלים OpenAI, כדי לבדוק. 'openai' = כולם. משנים בניהול האתר, לשונית "AI ועלות", בלי להעלות שרת.
+const OA_PER_MIN = +process.env.AI_OPENAI_PER_MIN || 60;   // ל-OpenAI אין את המגבלה של 15 בדקה
+async function onOpenai(token) {
+  const p = (await aiConfig()).provider;
+  return p === 'openai' || (p === 'test' && isAdminTok(token));
+}
+// OpenAI לא מרשים לשלוח מידע של ילדים מתחת לגיל 13 בלי אישור מיוחד (Zero Data Retention). אין לנו תאריך לידה, אז הולכים לפי השכבה:
+// config/ai.minGrade = מאיזו כיתה ה-AI פתוח, config/ai.noGrade = האם פתוח גם למי שלא בחר בית ספר וכיתה. בלי הגדרה – הכי זהיר: מכיתה ח', וסגור למי שלא בחר.
+// (תשפ"ז: כיתה ח' = ילידי 2013, כולם בני 13 עד סוף 2026. כיתה ז' = ילידי 2014, בני 12.) מורים, הורים ומנהלים תמיד פתוח.
+const MIN_GRADE = 8;
+async function aiGate(uid, token) {
+  if (isAdminTok(token)) return;
+  const c = await aiConfig(), min = Number.isInteger(c.minGrade) ? c.minGrade : MIN_GRADE;
+  const sn = await db.doc(`users/${uid}/meta/school`).get(), s = sn.exists ? sn.data() : null, g = s ? +s.g || 0 : 0;
+  if (g > 0) { if (g < min) throw new HttpsError('failed-precondition', 'age-closed:' + min); return; }
+  if (s && (s.role === 't' || s.role === 'p')) return;
+  if (c.noGrade !== true) throw new HttpsError('failed-precondition', 'age-grade:' + min);
+}
+// המודל החזק בשאלות קשות: כמה פעמים ביום לכל ילד (counts.flash / counts.flashc, כמו ב-Gemini)
+async function takeStrongUser(uid, key, max) {
+  const ref = db.doc(`aiQuota/${uid}`), day = israelDay();
+  return db.runTransaction(async tx => {
+    const sn = await tx.get(ref), u = sn.exists ? sn.data() : {}, mine = u.day === day ? ((u.counts && u.counts[key]) || 0) : 0;
+    if (mine >= max) return false;
+    tx.set(ref, { day, counts: { [key]: mine + 1 } }, { merge: true }); return true;
+  });
+}
+const oaSave = (tier, r, kind) => costSave(oai.OA_MODEL[tier], r.usd, (r.usage && +r.usage.input_tokens) || 0, (r.usage && +r.usage.output_tokens) || 0, kind);
+// שגיאות של OpenAI בקודים שהאתר כבר מכיר (הקידומת gemini- נשארה מהספק הקודם)
+function oaHttp(e) {
+  const c = e && e.oa, m = String(e && e.message || e).slice(0, 200);
+  console.error('openai', m);
+  if (e instanceof HttpsError) return e;
+  if (c === 'credits') return new HttpsError('resource-exhausted', 'gemini-credits: openai');
+  if (c === 'quota') return new HttpsError('resource-exhausted', 'gemini-quota: openai');
+  if (c === 'busy') return new HttpsError('unavailable', 'gemini-busy');
+  if (c === 'heic') return new HttpsError('invalid-argument', 'heic');
+  return new HttpsError('internal', c === 'key' ? 'ai-key' : 'openai: ' + m);
+}
+async function openaiAnswer(req, res, { kind, wantStrong, parts, config, search, image, urls, sos, owner, credit }) {
+  const key = OPENAI_KEY.value().trim(), uid = req.auth.uid;
+  const blocked = async () => { if (req.acceptsStreaming && !image) await res.sendChunk({ t: '', f: '', b: 'SAFETY' }); return { t: '', f: '', b: 'SAFETY', src: [] }; };
+  const bad = await oai.checkInput(key, kind, parts, sos);
+  if (image) {
+    if (bad) throw new HttpsError('failed-precondition', 'img-blocked');
+    // לא משנים תמונות שילדים מצרפים (יכול להיות שם אדם אמיתי) – העוזר יצייר איור במקום
+    if (parts.some(p => p.inlineData)) throw new HttpsError('failed-precondition', 'img-no-photo');
+    let r; try { r = await oai.makeImage(key, parts.map(p => p.text).join('\n').slice(0, 4000), uid); } catch (e) { if (e.oa !== 'bad') throw e; console.warn('image', e.message); throw new HttpsError('not-found', 'image-off: ' + e.message); }
+    await oaSave('image', r, 'img'); return { t: '', img: [{ m: 'image/png', d: r.d }] };
+  }
+  if (bad) return blocked();
+
+  let tier = 'light';
+  if (PRO_KINDS.includes(kind) && (await aiConfig()).pro === true) tier = 'strong';
+  else if (wantStrong) {
+    const max = kind === 'ocr' ? (OCR_FLASH_USER + (await streakBoost(uid)).flash) * (await isAmb(uid) ? AMB_X : 1) : FLASH_SMART_USER;
+    if (owner || await takeStrongUser(uid, kind === 'ocr' ? 'flash' : 'flashc', max)) tier = 'strong';
+  }
+  const level = config.thinkingConfig && config.thinkingConfig.thinkingLevel, limits = oai.limitsFor(kind, sos);
+  let sent = false, tools = search || urls;
+  const once = async t => {
+    const w = oai.watcher(key, limits);
+    const opt = { tier: t, parts, level, json: config.responseMimeType === 'application/json', system: kind === 'chat' ? CHILD_SAFETY : '', search: tools && search, urls: tools && urls, uid, timeout: t === 'strong' || tools ? 75000 : 45000 };
+    const r = await oai.ask(key, opt, req.acceptsStreaming ? async x => { if (!w.add(x)) return false; sent = true; await res.sendChunk({ t: x, f: '', b: '' }); } : null);
+    if (!req.acceptsStreaming) w.add(r.t);
+    const f = r.f === 'SAFETY' || await w.done() ? 'SAFETY' : r.f;
+    oaSave(t, r, kind);
+    if (f !== 'SAFETY') await credit(r.t);
+    if (req.acceptsStreaming) await res.sendChunk({ t: '', f, b: '' });
+    return { t: f === 'SAFETY' ? '' : r.t, f, b: '', src: f === 'SAFETY' ? [] : r.src };
+  };
+  const t0 = Date.now(); let last;
+  for (const [t, wait] of [[tier, 0], [tier, 1200], [tier === 'strong' ? 'light' : 'strong', 500], ['light', 3000]]) {
+    if (last && Date.now() - t0 > 100000) break;
+    if (wait) await new Promise(ok => setTimeout(ok, wait));
+    try { return await once(t); }
+    catch (e) {
+      last = e; if (sent) throw e;
+      if (tools && e.oa === 'bad') { tools = false; console.warn('openai, no tools', e.message); continue; }   // החיפוש לא עבד – עונים בלי
+      if (!['busy', 'quota'].includes(e.oa)) throw e;
+      console.warn('openai retry', t, e.message);
+    }
+  }
+  throw last;
 }
 
 // ===== הגנות לילדים (27.12.2026, עמית) =====
@@ -309,7 +404,7 @@ async function gemini() {
 }
 
 exports.ai = onCall({
-  region: 'europe-west1', secrets: [GEMINI_KEY], enforceAppCheck: process.env.FAKE_AI !== '1',
+  region: 'europe-west1', secrets: [GEMINI_KEY, OPENAI_KEY], enforceAppCheck: process.env.FAKE_AI !== '1',
   timeoutSeconds: 300, memory: '512MiB', maxInstances: 10, concurrency: 40,
 }, async (req, res) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'login');
@@ -321,14 +416,20 @@ exports.ai = onCall({
   let flashSmart = FLASH_KINDS.includes(kind) && model === OCR_MODEL;
   if (image === true ? kind !== 'img' : (kind === 'img' || !(MODELS.includes(model) || flashOcr || flashSmart))) throw new HttpsError('invalid-argument', 'bad-model');
   const contents = [{ role: 'user', parts: cleanParts(parts) }];
+  const oa = await onOpenai(req.auth.token);
+  if (oa) await aiGate(req.auth.uid, req.auth.token);   // לפני שסופרים ולפני ששולחים משהו
   const config = { ...cleanConfig(cfg), safetySettings: safetyFor(kind, sos === true), ...(kind === 'chat' ? { systemInstruction: CHILD_SAFETY } : {}) };
   if (!owner) await takeOne(req.auth.uid, kind);
   // (25.11.2026, עמית: "שיהיה אמיתי") לומיקס רק אחרי שה-AI באמת ענה: שאלה לעוזר – מיד; צילום/כרטיסיות/סיכום/דף תרגול – רק "כרטיס" (pend),
   // והלומיקס ניתנים כשהמשתמש באמת סיים באתר (הכניס למחברת / עבר על 5 כרטיסיות) – questDone. מי שסוגר באמצע לא מקבל
   let credited = false;
   const credit = async t => { if (credited || !String(t || '').trim()) return; credited = true; try { if (kind === 'chat' && !image) await earn(req.auth.uid, 'ask'); else if (PEND_KINDS.includes(kind)) await pendOne(req.auth.uid, kind); } catch {} };   // משימות מתחלפות: כרטיסיות, סיכום, דף תרגול   // משימת היום: לשאול את העוזר   // צילום לוח = גירים (עד 3 ביום)
-  try { await takeGlobal(kind, owner); } catch (e) { if (!owner) await refundOne(req.auth.uid, kind); throw e; }
+  try { await takeGlobal(kind, owner, oa ? OA_PER_MIN : GLOBAL_PER_MIN); } catch (e) { if (!owner) await refundOne(req.auth.uid, kind); throw e; }
   const failed = async () => { if (!owner) await refundOne(req.auth.uid, kind); };
+  if (oa) {
+    try { return await openaiAnswer(req, res, { kind, wantStrong: flashOcr || flashSmart, parts: contents[0].parts, config, search: search === true, image: image === true, urls: urls === true, sos: sos === true, owner, credit }); }
+    catch (e) { await failed(); throw oaHttp(e); }
+  }
   // מנוע טוב יותר: ישר ל-3.5 Flash, בלי לספור את התקרה החינמית שלו
   if (image !== true && PRO_KINDS.includes(kind) && (await aiConfig()).pro === true && flashDead !== israelDay()) {
     model = OCR_MODEL; flashSmart = false; flashOcr = false;
@@ -1138,7 +1239,7 @@ exports.whatsapp = onRequest({ region: WA_REGION, secrets: [WA_APP_SECRET, WA_VE
 });
 
 // ---- 3. מטפלים בהודעה ----
-exports.waProcess = onDocumentCreated({ document: 'waInbox/{id}', region: WA_REGION, secrets: [WA_TOKEN, GEMINI_KEY], timeoutSeconds: 180, memory: '1GiB', maxInstances: 5, retry: false }, async ev => {
+exports.waProcess = onDocumentCreated({ document: 'waInbox/{id}', region: WA_REGION, secrets: [WA_TOKEN, GEMINI_KEY, OPENAI_KEY], timeoutSeconds: 180, memory: '1GiB', maxInstances: 5, retry: false }, async ev => {
   const m = ev.data && ev.data.data(); if (!m || !m.from) return;
   try { await waHandle(m); }
   catch (e) { console.error('wa', String(e && e.message).slice(0, 300)); await waSend(m.from, 'משהו השתבש 😕 נסו לשלוח את התמונה שוב בעוד דקה.'); }
@@ -1199,8 +1300,10 @@ async function waHandle(m) {
   if (!uid) return waSend(m.from, `קודם צריך לחבר את המספר לחשבון: ${SITE} ← תפריט ← וואטסאפ ← לשלוח לכאן את הקוד.`);
 
   // מכסה – בדיוק כמו "צילום לוח" באתר
-  let owner = false;
-  try { const { getAuth } = require('firebase-admin/auth'); const u = await getAuth().getUser(uid); owner = isOwner({ email: u.email, email_verified: u.emailVerified }); } catch {}
+  let owner = false, token = null;
+  try { const { getAuth } = require('firebase-admin/auth'); const u = await getAuth().getUser(uid); token = { email: u.email, email_verified: u.emailVerified }; owner = isOwner(token); } catch {}
+  const oa = await onOpenai(token);
+  if (oa) { try { await aiGate(uid, token); } catch { return waSend(m.from, 'הקריאה של תמונות עם AI סגורה בחשבון הזה. הסיבה מופיעה באתר כשמנסים שם "צילום לוח".'); } }
   if (!owner) {
     try { await takeOne(uid, 'ocr'); }
     catch (e) { return waSend(m.from, String(e && e.message) === 'daily-limit' ? 'נגמרו התמונות להיום ⏰ מחר אפשר שוב.' : 'רגע, שלחתם הרבה בבת אחת. נסו שוב בעוד דקה.'); }
@@ -1227,14 +1330,21 @@ async function waHandle(m) {
 <!--nb: מספר-->  – המספר של המחברת שהכי מתאימה לתוכן מהרשימה למטה, לפי המקצוע. אם אף אחת לא מתאימה באמת – 0.
 <!--subject: שם המקצוע בקצרה, למשל מתמטיקה / תנ"ך / אנגלית-->
 ${cap ? `התלמיד כתב ליד התמונה: "${String(m.caption).slice(0, 100)}" – אם זה שם של מקצוע, הוא קובע.\n` : ''}המחברות של התלמיד:\n${list || '(אין עדיין מחברות)'}`;
-    const ai = await gemini();
     const parts = [{ inlineData: { mimeType: isPdf ? 'application/pdf' : (/^image\//.test(mime) ? mime : 'image/jpeg'), data: buf.toString('base64') } }, { text: WA_OCR_PROMPT + pick }];
     // Gemini לפעמים עמוס (503) – מנסים כמה פעמים עם הפסקה, ועוברים למודל השני אם צריך
     // מהר: חשיבה קצרה, וכל ניסיון עד 40 שנ' (בלי זה ניסיון אחד יכול לחכות דקה ויותר)
     const T = { httpOptions: { timeout: 40000 } };
     const tries = [[MODELS[0], { temperature: 0, thinkingConfig: { thinkingLevel: 'LOW' }, mediaResolution: 'MEDIA_RESOLUTION_HIGH', ...T }, 0], [OCR_MODEL, { temperature: 0, thinkingConfig: { thinkingLevel: 'LOW' }, ...T }, 1500], [MODELS[0], { temperature: 0, ...T }, 5000], [OCR_MODEL, { temperature: 0, ...T }, 10000]];
     let r, lastErr;
-    for (const [model, config, wait] of tries) {
+    const ai = oa ? null : await gemini();
+    if (oa) for (const [tier, wait] of [['strong', 0], ['strong', 1500], ['light', 4000]]) {
+      if (wait) await new Promise(ok => setTimeout(ok, wait));
+      try {
+        const key = OPENAI_KEY.value().trim(), x = await oai.ask(key, { tier, parts, level: 'LOW', uid, timeout: 50000 });
+        oaSave(tier, x, 'ocr'); r = { text: x.f === 'SAFETY' || await oai.moderate(key, x.t, oai.limitsFor('ocr', false)) ? '' : x.t }; break;
+      } catch (e) { lastErr = e.oa === 'busy' || e.oa === 'quota' ? new Error('503 busy') : e; console.warn('wa openai', tier, String(e && e.message).slice(0, 160)); if (!['busy', 'quota'].includes(e.oa)) break; }
+    }
+    else for (const [model, config, wait] of tries) {
       if (wait) await new Promise(ok => setTimeout(ok, wait));
       try { r = await ai.models.generateContent({ model, contents: [{ role: 'user', parts }], config }); break; }
       catch (e) { lastErr = e; console.warn('wa gemini', model, String(e && e.message).slice(0, 160)); }
@@ -1561,15 +1671,24 @@ exports.pushHanuka = onSchedule({ schedule: '0 17 * 12 *', timeZone: 'Asia/Jerus
 exports.aiAdmin = onCall({ region: 'europe-west1' }, async req => {
   if (!req.auth || !isAdminTok(req.auth.token)) throw new HttpsError('permission-denied', 'רק למנהלים');
   const d = req.data || {};
-  if (typeof d.pro === 'boolean') {
-    await db.doc('config/ai').set({ pro: d.pro, proAt: Date.now() }, { merge: true });
+  const set = {};
+  if (typeof d.pro === 'boolean') Object.assign(set, { pro: d.pro, proAt: Date.now() });
+  if (Number.isInteger(d.minGrade) && d.minGrade >= 7 && d.minGrade <= 12) set.minGrade = d.minGrade;
+  if (typeof d.noGrade === 'boolean') set.noGrade = d.noGrade;
+  if (['gemini', 'test', 'openai'].includes(d.provider)) Object.assign(set, { provider: d.provider, providerAt: Date.now() });
+  if (Object.keys(set).length) {
+    const ref = db.doc('config/ai'), was = await ref.get();
+    if (!was.exists && set.pro === undefined) set.pro = true;   // בלי מסמך = המנוע הטוב דולק, אז לא מכבים אותו בטעות כשנוצר מסמך
+    // לכולם – רק אחרי שמישהו בחר במפורש מאיזו כיתה
+    if (set.provider === 'openai' && !Number.isInteger(set.minGrade !== undefined ? set.minGrade : (was.exists ? was.data().minGrade : undefined))) throw new HttpsError('failed-precondition', 'קודם בוחרים מאיזו כיתה ה-AI פתוח');
+    await ref.set(set, { merge: true });
     aiCfgC = null;
   }
   const day = ilDate(), mon = day.slice(0, 7);
   const pm = new Date(Date.UTC(+mon.slice(0, 4), +mon.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
   const [cfg, cur, prev] = await Promise.all([db.doc('config/ai').get(), db.doc(`aiCost/${mon}`).get(), db.doc(`aiCost/${pm}`).get()]);
   const c = cfg.exists ? cfg.data() : { pro: true }, x = cur.exists ? cur.data() : {}, p = prev.exists ? prev.data() : {};
-  return { pro: c.pro !== false, proAt: c.proAt || 0, day, mon, cur: { usd: x.usd || 0, n: x.n || 0, d: x.d || {}, m: x.m || {}, k: x.k || {} }, prev: { mon: pm, usd: p.usd || 0, n: p.n || 0 } };
+  return { pro: c.pro !== false, proAt: c.proAt || 0, provider: c.provider || 'gemini', minGrade: Number.isInteger(c.minGrade) ? c.minGrade : 0, noGrade: c.noGrade === true, day, mon, cur: { usd: x.usd || 0, n: x.n || 0, d: x.d || {}, m: x.m || {}, k: x.k || {} }, prev: { mon: pm, usd: p.usd || 0, n: p.n || 0 } };
 });
 
 // ===== צור קשר (12.12.2026, אבא): הערה/באג, רעיון, שיתוף פעולה =====
