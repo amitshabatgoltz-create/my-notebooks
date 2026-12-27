@@ -12801,12 +12801,12 @@ let pageTestMode = false;
 if (location.hostname === 'localhost') window.__pageTest = (what, p) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; pageTestMode = true; if (what === 'card') pageCard(p); if (what === 'send') pageSend(p); if (what === 'chat') { $('login').classList.add('hidden'); $('app').classList.remove('hidden'); showTab('chat'); chatHistory = p; chatRender(); } if (what === 'login') { history.replaceState(null, '', '?s=abc123&p=1'); pageLoginPaint(); } if (what === 'view') { $('shareView').classList.remove('hidden'); document.body.classList.add('viewing-share'); shareRender('abc123', { exists: () => true, data: () => p }); } };   // רק לבדיקה מקומית
 
 /* ===== שאלה קצרה: "סיפרת לחברים על האתר?" (27.12.2026, עמית) ===== */
-// רק למי שמילא בית ספר אחר (לא טהר לב), מהכניסה השלישית, לכל היותר פעמיים (שבוע ביניהן) ועד שעונים. התשובה ב-stats/{uid}.frq {a, t, at};
+// רק לתלמידים (לא מורה/הורה) שמילאו בית ספר אחר (לא טהר לב), מהכניסה השלישית, לכל היותר פעמיים (שבוע ביניהן) ועד שעונים. התשובה ב-stats/{uid}.frq {a, t, at};
 // בניהול האתר, לשונית "בתי ספר" – admFrq. ביום שהשאלה קופצת אין חלון "חדש באתר"
 const FRQ_HOME = 482786, FRQ_A = { yes: 'כן', later: 'עוד לא', no: 'לא בא לי' };   // הסמל של יורם טהר-לב ב-schools.json
 const isTaharLev = s => !!s && (+s.c === FRQ_HOME || /טהר[\s\-־]*לב/.test(s.n || ''));
 let frqT = 0;
-const frqOk = () => { if (!me || isAdmin() || shareParam || !school || isTaharLev(school)) return false; try { if (localStorage.getItem('news:frq:' + me.uid)) return false; } catch { return false; } const c = schLs('frq') || { n: 0, t: 0 }; return ((schLs('schEnt') || {}).n || 0) >= 3 && c.n < 2 && Date.now() - c.t > 7 * 864e5 && schLs('newsDay') !== todayKey(); };
+const frqOk = () => { if (!me || isAdmin() || shareParam || !school || !school.g || schRoleOf(school) || isTaharLev(school)) return false; try { if (localStorage.getItem('news:frq:' + me.uid)) return false; } catch { return false; } const c = schLs('frq') || { n: 0, t: 0 }; return ((schLs('schEnt') || {}).n || 0) >= 3 && c.n < 2 && Date.now() - c.t > 7 * 864e5 && schLs('newsDay') !== todayKey(); };
 function frqSoon(left = 6) {
   clearTimeout(frqT); if (!frqOk()) return;
   frqT = setTimeout(() => {
@@ -12837,12 +12837,12 @@ function frqShow() {
 }
 function admFrq(list) {
   const L = list.filter(u => u.frq && FRQ_A[u.frq.a]).sort((a, b) => (b.frq.at || 0) - (a.frq.at || 0)), why = L.filter(u => u.frq.t);
-  const can = list.filter(u => u.sch && +u.sch.c && !isTaharLev(u.sch)).length;
+  const can = list.filter(u => u.sch && +u.sch.c && u.sch.g && !isTaharLev(u.sch)).length;
   return `<div class="card adm-sch"><h3>"סיפרת לחברים על האתר?"</h3><p class="muted-s">השאלה מופיעה רק למי שמילא בית ספר אחר, לא טהר לב (${can}). ענו: ${L.length}.</p>
     <div class="adm-sch-sum">${Object.entries(FRQ_A).map(([k, t]) => `<div><b>${L.filter(u => u.frq.a === k).length}</b><span>${t}</span></div>`).join('')}</div>
     ${why.length ? `<h4>מה הם כתבו</h4><div class="adm-sch-list">${why.map(u => `<div class="adm-sch-row"><div><b dir="auto">${esc(String(u.frq.t).slice(0, 200))}</b> <small class="muted-s">${esc((u.sch && u.sch.n) || '')} ${esc(classLabel(u.sch))} · ${esc(fmtDate(u.frq.at))}</small></div></div>`).join('')}</div>` : ''}</div>`;
 }
-if (location.hostname === 'localhost') window.__frqTest = l => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; return l ? admFrq(l) : frqShow(); };   // רק לבדיקה מקומית
+if (location.hostname === 'localhost') window.__frqTest = l => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; return l && l.c ? (school = l, schLs('schEnt', { n: 5, t: Date.now() }), localStorage.removeItem('newsDay:' + me.uid), frqOk()) : l ? admFrq(l) : frqShow(); };   // רק לבדיקה מקומית
 
 // חברים שעשו עסקה עם בעל האתר: בכניסה (פעם ביום, עד שמגיעים ליעד) קופץ להם החלון עם הקישור האישי
 const INVITE_POP_HASH = ['aa9d96ac3cb8f360698244404309411b16cf62fadde1fadda77f0979944b9427'];   // SHA-256 של 'my-notebooks:' + האימייל באותיות קטנות
