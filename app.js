@@ -8880,6 +8880,16 @@ function chatToNotebookHtml(b) {
   c.querySelectorAll('hr').forEach(x => x.remove());
   return clean(c.innerHTML);
 }
+// (27.12.2026, עמית) תשובה של העוזר → דף לכיתה. נשלחת רק התשובה: בלי השאלה, בלי שאר השיחה ובלי "זכרתי: ..." (aiMemNote).
+// השם לא נלקח מהשיחה (שם השיחה = השאלה של התלמיד), אלא מהכותרת הראשונה בתשובה
+function chatShareHtml(b) { const c = b.cloneNode(true); c.querySelectorAll('.cm-mem').forEach(x => x.remove()); return chatToNotebookHtml(c); }
+const chatShareTitle = h => { const t = document.createElement('div'); t.innerHTML = h; return ((t.querySelector('h1,h2,h3') || {}).textContent || '').trim().slice(0, 80) || 'הסבר מהעוזר הלימודי'; };
+// אין כפתור לתשובה קצרה, או כשהתשובה מדברת על התלמיד עצמו (השם שלו, ציונים, יומן, מערכת)
+const CHAT_PERSONAL = /(ה?ממוצע|ה?ציון|ה?ציונים|ה?יומן|ה?חוגים?|מערכת השעות|ה?כיתה|בית הספר|ה?מבחנים?) (שלך|שלכם)|ביומן|הציון ש(קיבלת|לך)|קיבלת \d|סיפרת לי/;
+function chatClassOk(b) {
+  const t = pageText(chatShareHtml(b)), n = firstName();
+  return t.length >= 120 && !CHAT_PERSONAL.test(t) && !(n.length > 1 && t.split(/[^\p{L}\p{N}'׳]+/u).some(w => w === n || w === 'ל' + n || w === 'ו' + n));
+}
 function chatPlainText(b) {
   const c = b.cloneNode(true);
   c.querySelectorAll('.cm-tools,.cm-next,.cm-src').forEach(x => x.remove());
@@ -8955,6 +8965,10 @@ function chatTools(b, item, isLast) {
     try { const ref = doc(nbCol()); const now = Date.now(); await setDoc(ref, { title: chatTitle(chatHistory).slice(0, 60) || 'מהעוזר', color: '#5E5CE6', html: h, createdAt: now, updatedAt: now }); toast('נשמר כמחברת חדשה ✓'); } catch { toast('לא הצלחתי לשמור'); }
   });
   if (isLast) mk('refresh', 'תשובה אחרת', () => chatRegenerate());
+  if (!item.card && chatClassOk(b)) {
+    const x = mk('users', 'לשלוח את התשובה הזו לכיתה', () => { const h = chatShareHtml(b); pageSend({ kind: 'chat', html: h, title: chatShareTitle(h), nb: '' }); });
+    x.classList.add('cm-cls'); x.append('לשלוח לכיתה');
+  }
   b.appendChild(bar);
 }
 function chatSources(b, src) {
@@ -12650,7 +12664,7 @@ const inviteLink = () => location.origin + location.pathname + '?r=' + me.uid;
 // shares/{id} חדש עם page: 1, mode copy, בלי locked – כל מי שיש לו את הקישור ומחובר קורא ושומר עותק (בלי בקשת אישור, כי כל הכיתה נכנסת).
 // הקישור: ?s=<id>&p=1&cl=<כיתה> – p = מסך כניסה שמסביר שמחכה דף, cl = ממלא מראש את בית הספר והכיתה (כמו classInvite).
 // ביטול: בעל הדף פותח את הקישור ולוחץ "ביטול הקישור". n.pages במחברת = הדפים שנשלחו ממנה (נמחקים כשהמחברת בפח)
-const PAGE_KIND = { ocr: ['הלוח מוקלד ומוכן', 'צילמתי את הלוח והוא הוקלד לדף'], sum: ['הסיכום מוכן', 'סיכום למבחן'], pr: ['דף התרגול מוכן', 'דף תרגול למבחן'], kit: ['דף החזרה מוכן', 'דף חזרה למבחן'] };
+const PAGE_KIND = { ocr: ['הלוח מוקלד ומוכן', 'צילמתי את הלוח והוא הוקלד לדף'], sum: ['הסיכום מוכן', 'סיכום למבחן'], pr: ['דף התרגול מוכן', 'דף תרגול למבחן'], kit: ['דף החזרה מוכן', 'דף חזרה למבחן'], chat: ['', 'הסבר מהעוזר הלימודי'] };
 const nbTitleOf = id => ((notebooks.find(x => x.id === id) || {}).title) || 'דף מהמחברת';
 const pageText = h => { const t = document.createElement('div'); t.innerHTML = h; return t.textContent.trim(); };
 let pageCardT = 0;
@@ -12671,13 +12685,13 @@ const pageUrl = id => shareUrl(id) + '&p=1' + (school && school.c && school.g ? 
 function pageSend(p) {
   if (!me) return;
   const ref = doc(collection(db, 'shares')), nb = notebooks.find(x => x.id === p.nb), html = clean(p.html), t0 = String(p.title || 'דף מהמחברת').slice(0, 80);
-  let used = false, saved = t0;
+  let used = false;
   track('page_open', { k: p.kind });
   dialog(d => {
     d.classList.add('pg-dlg');
-    d.innerHTML = `<h3>לשלוח את הדף לכיתה</h3><p class="muted-s">החברים יראו <b>רק את הדף הזה</b>, לא את שאר המחברת. מי שיש לו את הקישור יכול לקרוא ולשמור עותק.</p>
+    d.innerHTML = `<h3>לשלוח את הדף לכיתה</h3><p class="muted-s">החברים יראו <b>${p.kind === 'chat' ? 'רק את מה שכתוב כאן למטה</b>' : 'רק את הדף הזה</b>, לא את שאר המחברת'}. מי שיש לו את הקישור יכול לקרוא ולשמור עותק.</p>${p.kind === 'chat' ? '<p class="pg-warn"><svg aria-hidden="true"><use href="#i-eye"/></svg><span><b>השאלות שלך ושאר השיחה לא נשלחות.</b> יש פה משהו אישי? אפשר למחוק אותו כאן לפני ששולחים.</span></p>' : ''}
       <label class="pg-l" for="pgT">שם הדף</label><input id="pgT" maxlength="80" dir="auto"><div class="ai-box pg-prev" aria-label="הדף שיישלח"></div><p class="muted-s pg-st" role="status">מכין קישור...</p>`;
-    const inp = d.querySelector('#pgT'), st = d.querySelector('.pg-st'), pv = d.querySelector('.pg-prev'); inp.value = t0; pv.innerHTML = html; loadImages(pv); renderFiles(pv);
+    const inp = d.querySelector('#pgT'), st = d.querySelector('.pg-st'), pv = d.querySelector('.pg-prev'); inp.value = t0; pv.innerHTML = html; loadImages(pv); renderFiles(pv); if (p.kind === 'chat') { pv.classList.add('all'); pv.contentEditable = 'true'; pv.setAttribute('role', 'textbox'); pv.setAttribute('aria-multiline', 'true'); }
     const row = document.createElement('div'); row.className = 'row';
     const wa = document.createElement('a'); wa.className = 'btn btn-primary off'; wa.target = '_blank'; wa.rel = 'noopener'; wa.setAttribute('aria-disabled', 'true'); wa.innerHTML = '<svg aria-hidden="true"><use href="#i-send"/></svg>שליחה בוואטסאפ';
     const cp = document.createElement('button'); cp.className = 'btn btn-ghost'; cp.textContent = 'העתקת הקישור'; cp.disabled = true;
@@ -12685,18 +12699,32 @@ function pageSend(p) {
     row.append(wa, cp, no); d.appendChild(row);
     const title = () => inp.value.trim() || t0, url = pageUrl(ref.id);
     const href = () => { wa.href = 'https://wa.me/?text=' + encodeURIComponent(`${PAGE_KIND[p.kind][1]}: "${title()}"\nנכנסים עם Google ואפשר לקרוא ולשמור עותק:\n${url}`); };
-    // נשלח באמת: שומרים את השם שבחרו, ורושמים במחברת כדי שאפשר יהיה לבטל
+    const lock = (off, msg) => { wa.classList.toggle('off', off); if (off) wa.setAttribute('aria-disabled', 'true'); else wa.removeAttribute('aria-disabled'); cp.disabled = off; st.classList.toggle('hidden', !msg); st.textContent = msg || ''; };
+    // נשלח באמת: רושמים במחברת כדי שאפשר יהיה לבטל
     const done = how => {
       track('page_send', { k: p.kind, how });
-      if (title() !== saved) { saved = title(); updateDoc(ref, { title: saved }).catch(() => {}); }
       if (used) return; used = true;
       if (nb) { nb.pages = [...(nb.pages || []), ref.id]; updateDoc(nbDoc(nb.id), { pages: nb.pages }).catch(() => {}); }
     };
+    // שינו את השם או מחקו משהו מהדף: אי אפשר לשלוח עד שהשינוי נשמר – כדי שהחברים לא יראו את מה שנמחק
+    let edN = 0, edT = 0, edBody = false;
+    const edited = () => {
+      const k = ++edN; clearTimeout(edT); lock(true, 'שומר את השינוי...');
+      edT = setTimeout(async () => {
+        try {
+          const h = edBody ? clean(pv.innerHTML) : html;
+          if (!pageText(h)) { st.textContent = 'הדף ריק. אין מה לשלוח.'; return; }
+          await made; if (!pageTestMode) await updateDoc(ref, { title: title(), html: h, updatedAt: Date.now() });
+          if (k === edN) { href(); lock(false); }
+        } catch (e) { console.error(e); if (k === edN) st.textContent = 'השינוי לא נשמר, אז אי אפשר לשלוח. סגרו ונסו שוב.'; }
+      }, 500);
+    };
+    inp.oninput = edited; pv.oninput = () => { edBody = true; edited(); };
     wa.onclick = e => { if (wa.classList.contains('off')) { e.preventDefault(); return; } href(); done('wa'); setTimeout(closeDialog, 400); };
     cp.onclick = async () => { done('copy'); try { await navigator.clipboard.writeText(url); cp.textContent = 'הועתק ✓'; } catch { st.classList.remove('hidden'); st.textContent = url; } };
     const slow = setTimeout(() => { st.textContent = 'זה לוקח יותר מהרגיל. בדקו שיש אינטרנט.'; }, 9000);
     const made = (pageTestMode ? Promise.resolve() : setDoc(ref, { owner: me.uid, ownerName: firstName() || 'חבר', nb: p.nb || '', title: t0, html, color: (nb && nb.color) || COLORS[0], ...(nb && !isPres(nb) ? { ...lookOf(nb), layout: '' } : {}), mode: 'copy', page: 1, createdAt: Date.now(), updatedAt: Date.now() }));
-    made.then(() => { clearTimeout(slow); href(); wa.classList.remove('off'); wa.removeAttribute('aria-disabled'); cp.disabled = false; st.classList.add('hidden'); })
+    made.then(() => { clearTimeout(slow); if (!edN) { href(); lock(false); } })
       .catch(e => { clearTimeout(slow); console.error(e); st.textContent = 'לא הצלחתי ליצור קישור. סגרו ונסו שוב.'; });
     // סגרו בלי לשלוח – הקישור נמחק
     const w = setInterval(() => { if (d.isConnected) return; clearInterval(w); if (!used && !pageTestMode) made.then(() => deleteDoc(ref)).catch(() => {}); }, 1000);
@@ -12719,7 +12747,7 @@ function pageLoginPaint() {
   $('loginTitle').before(b); track('page_visit', {}); return true;
 }
 let pageTestMode = false;
-if (location.hostname === 'localhost') window.__pageTest = (what, p) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; pageTestMode = true; if (what === 'card') pageCard(p); if (what === 'send') pageSend(p); if (what === 'login') { history.replaceState(null, '', '?s=abc123&p=1'); pageLoginPaint(); } if (what === 'view') { $('shareView').classList.remove('hidden'); document.body.classList.add('viewing-share'); shareRender('abc123', { exists: () => true, data: () => p }); } };   // רק לבדיקה מקומית
+if (location.hostname === 'localhost') window.__pageTest = (what, p) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; pageTestMode = true; if (what === 'card') pageCard(p); if (what === 'send') pageSend(p); if (what === 'chat') { $('login').classList.add('hidden'); $('app').classList.remove('hidden'); showTab('chat'); chatHistory = p; chatRender(); } if (what === 'login') { history.replaceState(null, '', '?s=abc123&p=1'); pageLoginPaint(); } if (what === 'view') { $('shareView').classList.remove('hidden'); document.body.classList.add('viewing-share'); shareRender('abc123', { exists: () => true, data: () => p }); } };   // רק לבדיקה מקומית
 
 /* ===== שאלה קצרה: "סיפרת לחברים על האתר?" (27.12.2026, עמית) ===== */
 // רק למי שמילא בית ספר אחר (לא טהר לב), מהכניסה השלישית, לכל היותר פעמיים (שבוע ביניהן) ועד שעונים. התשובה ב-stats/{uid}.frq {a, t, at};

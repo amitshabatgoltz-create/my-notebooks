@@ -4583,8 +4583,12 @@ html:has(#notebook:not(.hidden) .page[data-layout="pages"]),html:has(#notebook:n
 .pg-tx b{font-size:14.5px;font-weight:800}
 .pg-tx small{font-size:13px;color:var(--muted)}
 .pg-go{flex:none;padding:9px 15px;font-size:14px}
+.pg-dlg .pg-prev.all{max-height:none}
 .pg-l{display:block;font-size:13.5px;font-weight:700;margin:4px 0 6px}
 .pg-dlg .pg-prev{max-height:34vh;margin-top:12px;font-size:14.5px}
+.cm-tools .cm-cls{width:auto;display:inline-flex;align-items:center;gap:6px;padding:0 10px;font-size:13px;font-weight:700;color:var(--accent)}
+.pg-warn{display:flex;gap:9px;align-items:flex-start;margin:0 0 12px;padding:11px 13px;border-radius:14px;background:var(--accent-soft);font-size:14px;line-height:1.5}
+.pg-warn svg{flex:none;width:20px;height:20px;margin-top:1px;color:var(--accent)}
 .pg-dlg .btn svg{width:18px;height:18px;margin-inline-end:7px}
 .pg-dlg .btn.off{opacity:.5;cursor:default}
 .pg-login{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:13px 14px;border-radius:16px;background:var(--accent-soft);text-align:start}
