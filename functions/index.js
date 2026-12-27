@@ -651,14 +651,14 @@ function ttNoActs(t) {
 }
 // ===== חבר מבית ספר אחר (27.12.2026, עמית): ילדים מיורם טהר-לב שמביאים חבר מבית ספר אחר – 100 לומיקס במקום 20 =====
 // 20 מיד כשהחבר נרשם (chalkFriend), ועוד XS_BONUS אחרי שהחבר מילא בית ספר אחר (גם אם מילא רק אחרי כמה ימים). עמית ביקש בלי תנאי של עוד יום.
-// נבדק כשהחבר קורא ל-classInfo (כל כניסה של מי שמילא בית ספר). רק חברים שהצטרפו מ-XS_FROM, כל חבר פעם אחת (joined.xs), עד XS_MONTH בחודש.
+// נבדק כשהחבר קורא ל-classInfo (כל כניסה של מי שמילא בית ספר). רק חברים שהצטרפו מ-XS_FROM, כל חבר פעם אחת (joined.xs), ועד XS_MAX חברים לכל ילד בסך הכל = 1,000 לומיקס (wallet.xsN). אחר כך – 20 רגיל.
 // אותו סמל מוסד ואותם מספרים ב-app.js (XS_SCHOOL, XS_BONUS)
-const XS_SCHOOL = 482786, XS_BONUS = 80, XS_MONTH = 10, XS_FROM = Date.UTC(2026, 11, 27, 15, 0, 0);
+const XS_SCHOOL = 482786, XS_BONUS = 80, XS_MAX = 10, XS_FROM = Date.UTC(2026, 11, 27, 15, 0, 0);
 async function xsPay(uid, sch) {
   const c = +(sch && sch.c) || 0; if (!c || c === XS_SCHOOL) return 0;
   const r = String(((await db.doc(`stats/${uid}`).get()).data() || {}).ref || '');
   if (!/^[A-Za-z0-9]{20,40}$/.test(r) || r === uid) return 0;
-  const jref = db.doc(`refs/${r}/joined/${uid}`), wref = db.doc(`wallet/${r}`), mon = new Date(Date.now() + 10800000).toISOString().slice(0, 7);
+  const jref = db.doc(`refs/${r}/joined/${uid}`), wref = db.doc(`wallet/${r}`);
   const [j0, rs] = await Promise.all([jref.get(), db.doc(`users/${r}/meta/school`).get()]);
   const at = j0.exists ? +j0.data().at || 0 : 0;
   if (!j0.exists || j0.data().xs || j0.data().manual || at < XS_FROM) return 0;
@@ -666,11 +666,11 @@ async function xsPay(uid, sch) {
   return db.runTransaction(async tx => {
     const [j, wsn] = await Promise.all([tx.get(jref), tx.get(wref)]);
     if (!j.exists || j.data().xs) return 0;
-    const w = wsn.exists ? wsn.data() : {}, xm = w.xm && w.xm.m === mon ? w.xm : { m: mon, n: 0 };
-    if (xm.n >= XS_MONTH) return 0;
+    const w = wsn.exists ? wsn.data() : {}, n = +w.xsN || 0;
+    if (n >= XS_MAX) return 0;
     const nm = String(j.data().name || '').trim().split(/\s+/)[0].slice(0, 30);
     tx.update(jref, { xs: Date.now() });
-    tx.set(wref, { bal: (w.bal || 0) + XS_BONUS, total: (w.total || 0) + XS_BONUS, xm: { m: mon, n: xm.n + 1 }, log: [{ t: 'friendX', a: XS_BONUS, at: Date.now(), ...(nm ? { m: nm } : {}) }, ...(w.log || [])].slice(0, 20) }, { merge: true });
+    tx.set(wref, { bal: (w.bal || 0) + XS_BONUS, total: (w.total || 0) + XS_BONUS, xsN: n + 1, log: [{ t: 'friendX', a: XS_BONUS, at: Date.now(), ...(nm ? { m: nm } : {}) }, ...(w.log || [])].slice(0, 20) }, { merge: true });
     return XS_BONUS;
   });
 }

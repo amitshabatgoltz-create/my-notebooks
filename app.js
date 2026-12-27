@@ -12809,14 +12809,15 @@ async function inviteSend(from) {
 // 20 מיד + 80 כשהחבר ממלא בית ספר אחר. השרת נותן (xsPay ב-functions/index.js – אותם מספרים שם).
 // מתי קופץ: חמישי מ-14:00 או שישי מ-10:00 (לפני שפוגשים חברים מהחוג ומהשכונה), רק אחרי שסיימו משהו (questClaim) וחזרו למסך הבית.
 // פעם בשבוע, עד XS_POPS פעמים בסך הכל. המפתח מתחיל ב-news: – נשמר בחשבון (SEEN_RE), אז לא קופץ שוב במכשיר אחר
-const XS_SCHOOL = 482786, XS_NOW = 20, XS_BONUS = 80, XS_POPS = 4, XS_WHEN = { 4: 14, 5: 10 };   // יום בשבוע: מאיזו שעה
+const XS_SCHOOL = 482786, XS_NOW = 20, XS_BONUS = 80, XS_MAX = 10, XS_POPS = 4, XS_WHEN = { 4: 14, 5: 10 };   // יום בשבוע: מאיזו שעה
 let xsDone = 0, xsT = 0;
-const xsMine = () => !!me && !!school && +school.c === XS_SCHOOL;
+const xsGot = () => (wallet && +wallet.xsN) || 0;   // על כמה חברים מבית ספר אחר כבר קיבל (השרת סופר, עד XS_MAX בסך הכל)
+const xsMine = () => !!me && !!school && +school.c === XS_SCHOOL && xsGot() < XS_MAX;   // הגיע ל-1,000 – ההצעה נעלמת
 const xsKeys = () => { const a = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('news:xs-') && k.endsWith(':' + me.uid)) a.push(k); } } catch {} return a; };
 const xsWeek = () => { const d = new Date(); d.setDate(d.getDate() - d.getDay()); return 'news:xs-' + key(d) + ':' + me.uid; };   // יום ראשון של השבוע
 const xsToday = () => !!me && schLs('xsDay') === todayKey();
 const xsTx = `${XS_NOW} כשהחבר נרשם, ועוד ${XS_BONUS} כשהוא בוחר באתר את בית הספר שלו.`;
-const xsCard = () => `<div class="card fr-amb xs-card"><span class="fr-amb-ic xs-ic"><svg aria-hidden="true"><use href="#i-lumix"/></svg></span><div><b>${XS_NOW + XS_BONUS} לומיקס על כל חבר מבית ספר אחר</b><small>${xsTx} עד 10 חברים בחודש.</small></div><button type="button" class="btn btn-primary xs-go">לשלוח לחבר</button></div>`;
+const xsCard = () => `<div class="card fr-amb xs-card"><span class="fr-amb-ic xs-ic"><svg aria-hidden="true"><use href="#i-lumix"/></svg></span><div><b>${XS_NOW + XS_BONUS} לומיקס על כל חבר מבית ספר אחר</b><small>${xsTx} עד ${(XS_MAX * (XS_NOW + XS_BONUS)).toLocaleString('he-IL')} לומיקס בסך הכל${xsGot() ? ` · קיבלת על ${xsGot()} מתוך ${XS_MAX}` : ''}.</small></div><button type="button" class="btn btn-primary xs-go">לשלוח לחבר</button></div>`;
 const xsWire = (root, from) => root.querySelectorAll('.xs-go').forEach(b => b.onclick = () => inviteSend('xs-' + from));
 function xsSoon(left = 8) {
   clearTimeout(xsT);
