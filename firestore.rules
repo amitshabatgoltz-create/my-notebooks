@@ -60,7 +60,8 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow get: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'email', 'first', 'last', 'lastDay', 'nb', 'device', 'ai', 'ref', 'mins', 'days', 'sch', 'src', 'schAsk'])
+        && request.resource.data.keys().hasOnly(['name', 'email', 'first', 'last', 'lastDay', 'nb', 'device', 'ai', 'ref', 'mins', 'days', 'sch', 'src', 'schAsk', 'frq'])
+        && (!('frq' in request.resource.data) || (request.resource.data.frq is map && request.resource.data.frq.keys().hasOnly(['a', 't', 'at']) && request.resource.data.frq.a in ['yes', 'later', 'no'] && request.resource.data.frq.t is string && request.resource.data.frq.t.size() <= 200 && request.resource.data.frq.at is int))
         && (!('src' in request.resource.data) || (request.resource.data.src is string && request.resource.data.src.size() <= 12))
         && (!('schAsk' in request.resource.data) || (request.resource.data.schAsk is map && request.resource.data.schAsk.keys().hasOnly(['p', 'x'])))
         && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() < 100))

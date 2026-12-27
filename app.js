@@ -245,7 +245,7 @@ onAuthStateChanged(auth, user => {
     setTimeout(contactReplies, 8000);   // צור קשר: ענו לך?
     showTab('home'); if (shareAsk) { const id = shareAsk; setTimeout(() => { if (shareAsk === id) toastAction('לחזור למחברת המשותפת שהייתה פתוחה?', 'פתיחה', () => openShare(id)); }, 1200); } subscribe(); subscribeEvents(); subscribeShared(); subscribeActivity(); subscribeTimetable(); subscribeActs(); subscribeGrades(); subscribeAiMem(); walletWatch(); shareReqWatch(); schoolLoad(); schoolEnter(); setTimeout(resumeFocus, 300); refJoin().finally(() => { setTimeout(() => { statsPing().finally(srcSave); statsEnter(); }, 4000); Promise.all([refLoad(), seenReady, streakLoad()]).then(() => { if (!refPushMaybe() && !refGuideMaybe()) invitePopMaybe(); }); }); refreshUnlimited().then(() => { paintAdmin(); try { refApply(); } catch {} }).catch(() => {});
   } else {
-    try { if (sessionStorage.getItem('pendingShare')) setTimeout(() => toastAction('שיתפו איתך מחברת 📒 צריך להתחבר כדי לפתוח אותה. אחרי ההתחברות היא תיפתח לבד', 'הבנתי', () => {}, 9000), 400); } catch {}
+    try { if (sessionStorage.getItem('pendingShare') && pageLoginPaint()) {} else if (sessionStorage.getItem('pendingShare')) setTimeout(() => toastAction('שיתפו איתך מחברת 📒 צריך להתחבר כדי לפתוח אותה. אחרי ההתחברות היא תיפתח לבד', 'הבנתי', () => {}, 9000), 400); } catch {}
     if (unsubAiMem) { unsubAiMem(); unsubAiMem = null; } aiMem = []; refList = []; refLoaded = false; dStreak = null; if (walletOff) { walletOff(); walletOff = null; } wallet = null; $('chalkBtn')?.classList.add('hidden'); $('ccStreak')?.classList.add('hidden'); ['skin-gold', 'skin-chalk', 'skin-sunset', 'skin-ocean'].forEach(c => document.documentElement.classList.remove(c)); $('homeStreak')?.classList.add('hidden'); if (frWatchOff) { frWatchOff(); frWatchOff = null; } frGiftSeen = null; frFlagsOk = false; document.querySelectorAll('.fr-glow').forEach(e => e.classList.remove('fr-glow')); Object.assign(DAILY, DAILY_BASE); $('userBtn').classList.remove('amb', 'framed'); document.getElementById('accentStyle')?.remove(); delete document.documentElement.dataset.pbg; delete document.documentElement.dataset.htheme;
     notebooks = []; events = []; openId = null;
     $('app').classList.add('hidden'); $('login').classList.remove('hidden');
@@ -558,6 +558,7 @@ function renderSide() {
 const VIEWS = ['home', 'library', 'notebook', 'calendar', 'ttView', 'hwView', 'gradesView', 'chatView', 'adminView', 'friendsView', 'shopView'];
 const TAB_OF = { home: 'home', library: 'notes', notebook: 'notes', calendar: 'cal' , ttView: 'tt', hwView: 'hw', gradesView: 'gr', chatView: 'chat', adminView: 'admin', friendsView: 'fr', shopView: 'shop' };
 function setView(v, crumb) {
+  pageCardOff(); document.querySelector('.frq')?.remove();
   if (v !== 'notebook' && typeof mathDockHide === 'function') mathDockHide();
   VIEWS.forEach(x => { const el = $(x); const on = x === v; el.classList.toggle('hidden', !on); if (on) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); window.Motion?.view(el, v); } });
   const tabNow = (v === 'library' || v === 'notebook') && libMode === 'pres' && !narrow() ? 'pres' : TAB_OF[v];
@@ -722,7 +723,7 @@ $('delBtn').onclick = () => {
   const n = notebooks.find(x => x.id === openId); if (!n) return;
   dialog(d => {
     d.innerHTML = '<h3>להעביר לפח?</h3>';
-    const p = document.createElement('p'); p.textContent = `"${n.title}" תעבור לפח המחזור. אפשר להחזיר אותה במשך 30 יום${n.shareId ? ', אבל קישור השיתוף שלה יבוטל' : ''}.`;
+    const p = document.createElement('p'); p.textContent = `"${n.title}" תעבור לפח המחזור. אפשר להחזיר אותה במשך 30 יום${n.shareId || (n.pages || []).length ? ', אבל קישורי השיתוף שלה יבוטלו' : ''}.`;
     const row = document.createElement('div'); row.className = 'row';
     const ok = document.createElement('button'); ok.className = 'btn btn-danger'; ok.textContent = 'העברה לפח';
     const cancel = document.createElement('button'); cancel.className = 'btn btn-ghost'; cancel.textContent = 'ביטול'; cancel.onclick = closeDialog;
@@ -731,7 +732,8 @@ $('delBtn').onclick = () => {
       try {
         if (n.shareId) await deleteDoc(shareDoc(n.shareId)).catch(() => {});
         if (n.viewId) await deleteDoc(shareDoc(n.viewId)).catch(() => {});
-        await updateDoc(nbDoc(n.id), { trashed: Date.now(), shareId: null, viewId: null });
+        for (const pid of n.pages || []) await deleteDoc(shareDoc(pid)).catch(() => {});   // דפים שנשלחו לכיתה מהמחברת הזו
+        await updateDoc(nbDoc(n.id), { trashed: Date.now(), shareId: null, viewId: null, pages: [] });
         closeDialog(); showLibrary();
         toastAction('המחברת הועברה לפח המחזור', 'ביטול מחיקה', async () => {
           try { await updateDoc(nbDoc(n.id), { trashed: null, updatedAt: Date.now() }); trash = trash.filter(x => x.id !== n.id); toast('המחברת חזרה ✓'); const wait = (k = 0) => notebooks.find(x => x.id === n.id) ? openNotebook(n.id) : k < 30 && setTimeout(() => wait(k + 1), 100); wait(); }
@@ -3689,14 +3691,14 @@ function showSummary(n, html, topics) {
       const wrap = document.createElement('div'); wrap.innerHTML = html;
       $('editor').append(...wrap.childNodes); markDirty(); closeDialog();
       $('editor').lastElementChild && $('editor').lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      toast('הסיכום נוסף לסוף המחברת'); questClaim('sum');
+      toast('הסיכום נוסף לסוף המחברת'); questClaim('sum'); pageCard({ kind: 'sum', html, title: `סיכום – ${topics ? topics.slice(0, 40) : n.title || 'מחברת'}`, nb: n.id });
     };
     const sep = document.createElement('button'); sep.className = 'btn btn-ghost'; sep.textContent = 'כמחברת חדשה';
     sep.onclick = async () => {
       try {
         const ref = doc(nbCol()); const now = Date.now();
         await setDoc(ref, { title: topics ? `סיכום – ${topics.slice(0, 40)}` : `סיכום – ${n.title || 'מחברת'}`, color: '#e08a1e', html, createdAt: now, updatedAt: now });
-        closeDialog(); toast('נוצרה מחברת סיכום חדשה'); questClaim('sum');
+        closeDialog(); toast('נוצרה מחברת סיכום חדשה'); questClaim('sum'); pageCard({ kind: 'sum', html, title: topics ? `סיכום – ${topics.slice(0, 40)}` : `סיכום – ${n.title || 'מחברת'}`, nb: ref.id });
         const wait = () => notebooks.find(x => x.id === ref.id) ? openNotebook(ref.id) : setTimeout(wait, 100); wait();
       } catch { toast('לא הצלחתי לשמור'); }
     };
@@ -4163,7 +4165,7 @@ function renderHome() {
   renderStats(); homeAskChips(); try { homeCustomApply(); } catch (e) { console.warn('home custom', e); }
   morningPaint(); hanPaint();
   homeFirstPaint();
-  schoolPaint(); pwaPaint(); pushPopSoon(); newsPopSoon(); xsSoon();
+  schoolPaint(); pwaPaint(); pushPopSoon(); newsPopSoon(); xsSoon(); frqSoon();
   $('homeNotesN').textContent = notebooks.length === 1 ? 'מחברת אחת' : notebooks.length ? `${notebooks.length} מחברות` : 'כל המחברות במקום אחד';
   const now = new Date();
   $('homeDate').textContent = `יום ${HE_DAYS[now.getDay()]}, ${now.getDate()} ב${HE_MONTHS[now.getMonth()]}`;
@@ -5718,7 +5720,8 @@ function shareRender(id, snap) {
     $('shTitle').textContent = s.title || 'מחברת';
     const hint = $('shHint');
     if (hint) { hint.classList.toggle('hidden', mine || editMode0(s)); hint.innerHTML = viewOnly ? 'שיתפו איתך <b>לצפייה בלבד</b>. כדי לערוך ביחד, בקש ממי ששיתף ללחוץ "שיתוף" ולבחור <b>עריכה משותפת</b>.' : 'אפשר לשמור עותק משלך ולערוך אותו. כדי לערוך <b>ביחד</b> באותה מחברת, בקש ממי ששיתף ללחוץ "שיתוף" ולבחור <b>עריכה משותפת</b>.'; }
-    $('shOwner').textContent = mine ? `זו המחברת שלך. ככה החברים רואים אותה (${viewOnly ? 'צפייה בלבד' : 'צפייה + שמירת עותק'})` : `שותף על ידי ${s.ownerName || 'חבר'} · עודכן ${timeAgo(s.updatedAt)}${viewOnly ? ' · צפייה בלבד' : ''}`;
+    if (s.page && hint) { hint.classList.toggle('hidden', !!mine); hint.innerHTML = 'זה <b>דף אחד</b> שנשלח לכיתה. אפשר לקרוא אותו כאן, או לשמור עותק במחברות שלך ולהמשיך ממנו.'; }
+    $('shOwner').textContent = mine && s.page ? 'דף ששלחת לכיתה. ככה החברים רואים אותו' : mine ? `זו המחברת שלך. ככה החברים רואים אותה (${viewOnly ? 'צפייה בלבד' : 'צפייה + שמירת עותק'})` : `שותף על ידי ${s.ownerName || 'חבר'} · עודכן ${timeAgo(s.updatedAt)}${viewOnly ? ' · צפייה בלבד' : ''}`;
     $('shColor').style.setProperty('--c', s.color || COLORS[0]); $('shColor').style.background = nbPaint(s.color || COLORS[0]);
     const b = $('shBody'); b.innerHTML = clean(s.html || ''); { const lk = lookOf(s); ['layout', 'stheme', 'strans', 'bg', 'font', 'fs'].forEach(k => { if (lk[k]) b.dataset[k] = lk[k]; else delete b.dataset[k]; }); } shPresentPaint();
     loadImages(b, s.owner); renderFiles(b, s.owner, true); renderCanvases(b); applyBoxSizes(b);
@@ -5728,6 +5731,7 @@ function shareRender(id, snap) {
     cp.textContent = mine ? 'פתיחה לעריכה' : editMode ? (me ? 'לערוך יחד' : 'התחברות כדי לערוך') : (me ? 'שמירת עותק אצלי' : 'התחברות כדי לשמור עותק');
     cp.onclick = () => mine ? (closeShare(), openNotebook(s.nb)) : editMode ? (me ? (closeShare(true), openSharedEdit(id, s)) : (pendingShare(id), closeShare())) : (me ? copyShare(id, s) : (pendingShare(id), closeShare()));
     if (me && !mine) setDoc(doc(db, 'users', me.uid, 'shared', id), { title: s.title || 'מחברת', ownerName: s.ownerName || '', color: s.color || COLORS[0], openedAt: Date.now() }).catch(() => {});
+    pageStopPaint(id, s, mine);
   }
 }
 function closeShare(keepUrl) {
@@ -7642,7 +7646,7 @@ function ocrResult(n, html, title, hw = [], mode = '') {
       const wrap = document.createElement('div'); wrap.innerHTML = h; const first = wrap.firstElementChild;
       $('editor').append(...wrap.childNodes); loadImages($('editor')); markDirty(); closeDialog();
       (first || $('editor').lastElementChild) && (first || $('editor').lastElementChild).scrollIntoView({ behavior: 'smooth', block: 'start' });
-      questClaim('ocr'); saveHw().then(k => { toast('הטקסט נוסף לסוף המחברת ✓' + hwToast(k)); shareMoment(); });
+      questClaim('ocr'); saveHw().then(k => { toast('הטקסט נוסף לסוף המחברת ✓' + hwToast(k)); pageCard({ kind: 'ocr', html: h, title: title || nbTitleOf(openId), nb: openId }); });
     };
     const sep = document.createElement('button'); sep.className = 'btn ' + (mode === 'new' || (!n && !openId) ? 'btn-primary' : 'btn-ghost'); sep.textContent = mode === 'new' || (!n && !openId) ? 'יצירת המחברת' : 'כמחברת חדשה';
     sep.onclick = () => {
@@ -7657,7 +7661,7 @@ function ocrResult(n, html, title, hw = [], mode = '') {
         try {
           const ref = doc(nbCol()); const now = Date.now();
           await setDoc(ref, { title: inp.value.trim() || 'מחברת חדשה', color: COLORS[notebooks.length % COLORS.length], html: h, createdAt: now, updatedAt: now }); questClaim('ocr');
-          closeDialog(); const k = await saveHw(); toast('נוצרה מחברת חדשה ✓' + hwToast(k)); shareMoment();
+          closeDialog(); const k = await saveHw(); toast('נוצרה מחברת חדשה ✓' + hwToast(k)); pageCard({ kind: 'ocr', html: h, title: inp.value.trim() || title, nb: ref.id });
           const wait = () => notebooks.find(x => x.id === ref.id) ? openNotebook(ref.id) : setTimeout(wait, 100); wait();
         } catch { ok.disabled = false; toast('לא הצלחתי לשמור'); }
       };
@@ -8097,8 +8101,8 @@ function prResult(n, html, sol) {
     const row = document.createElement('div'); row.className = 'row';
     const toNb = async (h, msg) => {
       questClaim('pr');
-      if (n) { if (openId !== n.id) openNotebook(n.id); const wrap = document.createElement('div'); wrap.innerHTML = h; const first = wrap.firstElementChild; $('editor').append(...wrap.childNodes); markDirty(); closeDialog(); first && first.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast(msg); return; }
-      try { const ref = doc(nbCol()); const now = Date.now(); await setDoc(ref, { title: 'דף תרגול', color: '#F97316', html: h, createdAt: now, updatedAt: now }); closeDialog(); toast('נוצרה מחברת עם דף התרגול ✓'); const wait = () => notebooks.find(x => x.id === ref.id) ? openNotebook(ref.id) : setTimeout(wait, 100); wait(); } catch { toast('לא הצלחתי לשמור'); }
+      if (n) { if (openId !== n.id) openNotebook(n.id); const wrap = document.createElement('div'); wrap.innerHTML = h; const first = wrap.firstElementChild; $('editor').append(...wrap.childNodes); markDirty(); closeDialog(); first && first.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast(msg); pageCard({ kind: 'pr', html: h, title: `דף תרגול – ${n.title || 'מחברת'}`, nb: n.id }); return; }
+      try { const ref = doc(nbCol()); const now = Date.now(); await setDoc(ref, { title: 'דף תרגול', color: '#F97316', html: h, createdAt: now, updatedAt: now }); closeDialog(); toast('נוצרה מחברת עם דף התרגול ✓'); pageCard({ kind: 'pr', html: h, title: 'דף תרגול', nb: ref.id }); const wait = () => notebooks.find(x => x.id === ref.id) ? openNotebook(ref.id) : setTimeout(wait, 100); wait(); } catch { toast('לא הצלחתי לשמור'); }
     };
     const add = document.createElement('button'); add.className = 'btn btn-primary'; add.textContent = n ? 'הוספה למחברת' : 'שמירה כמחברת חדשה';
     add.onclick = () => toNb(final(), 'דף התרגול נוסף למחברת ✓');
@@ -8944,6 +8948,16 @@ function chatToNotebookHtml(b) {
   c.querySelectorAll('hr').forEach(x => x.remove());
   return clean(c.innerHTML);
 }
+// (27.12.2026, עמית) תשובה של העוזר → דף לכיתה. נשלחת רק התשובה: בלי השאלה, בלי שאר השיחה ובלי "זכרתי: ..." (aiMemNote).
+// השם לא נלקח מהשיחה (שם השיחה = השאלה של התלמיד), אלא מהכותרת הראשונה בתשובה
+function chatShareHtml(b) { const c = b.cloneNode(true); c.querySelectorAll('.cm-mem').forEach(x => x.remove()); return chatToNotebookHtml(c); }
+const chatShareTitle = h => { const t = document.createElement('div'); t.innerHTML = h; return ((t.querySelector('h1,h2,h3') || {}).textContent || '').trim().slice(0, 80) || 'הסבר מהעוזר הלימודי'; };
+// אין כפתור לתשובה קצרה, או כשהתשובה מדברת על התלמיד עצמו (השם שלו, ציונים, יומן, מערכת)
+const CHAT_PERSONAL = /(ה?ממוצע|ה?ציון|ה?ציונים|ה?יומן|ה?חוגים?|מערכת השעות|ה?כיתה|בית הספר|ה?מבחנים?) (שלך|שלכם)|ביומן|הציון ש(קיבלת|לך)|קיבלת \d|סיפרת לי/;
+function chatClassOk(b) {
+  const t = pageText(chatShareHtml(b)), n = firstName();
+  return t.length >= 120 && !CHAT_PERSONAL.test(t) && !(n.length > 1 && t.split(/[^\p{L}\p{N}'׳]+/u).some(w => w === n || w === 'ל' + n || w === 'ו' + n));
+}
 function chatPlainText(b) {
   const c = b.cloneNode(true);
   c.querySelectorAll('.cm-tools,.cm-next,.cm-src').forEach(x => x.remove());
@@ -9019,6 +9033,10 @@ function chatTools(b, item, isLast) {
     try { const ref = doc(nbCol()); const now = Date.now(); await setDoc(ref, { title: chatTitle(chatHistory).slice(0, 60) || 'מהעוזר', color: '#5E5CE6', html: h, createdAt: now, updatedAt: now }); toast('נשמר כמחברת חדשה ✓'); } catch { toast('לא הצלחתי לשמור'); }
   });
   if (isLast) mk('refresh', 'תשובה אחרת', () => chatRegenerate());
+  if (!item.card && chatClassOk(b)) {
+    const x = mk('users', 'לשלוח את התשובה הזו לכיתה', () => { const h = chatShareHtml(b); pageSend({ kind: 'chat', html: h, title: chatShareTitle(h), nb: '' }); });
+    x.classList.add('cm-cls'); x.append('לשלוח לכיתה');
+  }
   b.appendChild(bar);
 }
 function chatSources(b, src) {
@@ -10586,10 +10604,11 @@ function chatSheetEl(item) {
   const row = chatNode('div', 'qz-row wrap');
   const save = chatNode('button', 'btn btn-ghost', 'שמירה כמחברת'); save.type = 'button'; save.onclick = () => chatSheetSave(c, save);
   const quiz = chatNode('button', 'btn ai-go', 'שאלון על זה'); quiz.type = 'button'; quiz.onclick = () => chatUse({ send: `תכין לי שאלון על דף החזרה "${c.title}"` });
-  row.append(save, quiz); body.appendChild(row); el.appendChild(body);
+  const cls = chatNode('button', 'btn btn-ghost', 'לשלוח לכיתה'); cls.type = 'button'; cls.onclick = () => pageSend({ kind: 'kit', html: chatSheetHtml(c), title: c.title, nb: '' });
+  row.append(save, quiz, cls); body.appendChild(row); el.appendChild(body);
   return el;
 }
-async function chatSheetSave(c, btn) {
+function chatSheetHtml(c) {
   const t = document.createElement('div'); t.appendChild(chatNode('h2', '', c.title));
   c.sections.forEach(s => {
     t.appendChild(chatNode('h3', '', s.heading));
@@ -10597,8 +10616,11 @@ async function chatSheetSave(c, btn) {
     if (s.items && s.items.length) { const ul = document.createElement('ul'); s.items.forEach(v => ul.appendChild(chatNode('li', '', v))); t.appendChild(ul); }
   });
   if (c.tips && c.tips.length) { t.appendChild(chatNode('h3', '', 'טיפים לזכירה')); const ul = document.createElement('ul'); c.tips.forEach(v => ul.appendChild(chatNode('li', '', v))); t.appendChild(ul); }
+  return clean(t.innerHTML);
+}
+async function chatSheetSave(c, btn) {
   btn.disabled = true;
-  try { const now = Date.now(); await setDoc(doc(nbCol()), { title: c.title, color: '#7a4fd1', html: clean(t.innerHTML), createdAt: now, updatedAt: now }); btn.textContent = '✓ נשמר במחברות'; toast('נוצרה מחברת חדשה'); }
+  try { const now = Date.now(); await setDoc(doc(nbCol()), { title: c.title, color: '#7a4fd1', html: chatSheetHtml(c), createdAt: now, updatedAt: now }); btn.textContent = '✓ נשמר במחברות'; toast('נוצרה מחברת חדשה'); }
   catch (e) { console.warn(e); btn.disabled = false; toast('לא הצלחתי לשמור'); }
 }
 
@@ -11440,7 +11462,7 @@ async function renderAdmin() {
     <div class="adm-pane hidden" data-p="more">${admSources(list)}${admShop(shopSt)}${admMarketers(list, brought, promoIds)}</div>
     <div class="adm-pane hidden" data-p="move" id="admMove"><div class="card"><p class="muted-s">סופר...</p></div></div>
     <div class="adm-pane hidden" data-p="ai" id="admCost"><div class="card"><p class="muted-s">טוען...</p></div></div>
-    <div class="adm-pane hidden" data-p="sch">${admSchools(list)}</div>
+    <div class="adm-pane hidden" data-p="sch">${admFrq(list)}${admSchools(list)}</div>
     <div class="adm-pane hidden" data-p="msg" id="admMsg"><div class="card"><p class="muted-s">טוען...</p></div></div>
     <div class="adm-pane hidden" data-p="feat" id="admFeat"><div class="card"><p class="muted-s">סופר...</p></div></div>
     <div class="adm-pane hidden" data-p="users"><div class="adm-ubar"><input type="search" id="admUq" placeholder="חיפוש לפי שם, אימייל או בית ספר" dir="auto"><div class="adm-seg adm-uf" role="group" aria-label="סינון">${[['all', 'הכל'], ['act', 'פעילים השבוע'], ['nw', 'חדשים השבוע'], ['risk', 'בסיכון']].map(([k, t]) => `<button type="button" data-uf="${k}" class="${k === admUf ? 'on' : ''}" aria-pressed="${k === admUf}">${t}</button>`).join('')}</div><span class="muted-s">מוצגים <b id="admUn">${list.length}</b></span></div>
@@ -12790,22 +12812,140 @@ async function isDealUser() {
   return INVITE_POP_HASH.includes([...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''));
 }
 const inviteLink = via => location.origin + location.pathname + '?r=' + me.uid + (via ? '&v=' + via : '');   // v = מאיפה באתר נשלח (moveStats)
-// רגע שמח: אחרי צילום לוח שהצליח – מציעים לשלוח את הקישור האישי לחבר. לכל היותר פעם ב-3 ימים, ולא למנהלים
-function shareMoment() {
-  if (!me || isAdmin()) return;
-  const k = 'shareMoment:' + me.uid; let last = 0; try { last = +localStorage.getItem(k) || 0; } catch {}
-  if (Date.now() - last < 3 * 864e5) return;
-  try { localStorage.setItem(k, String(Date.now())); } catch {}
-  setTimeout(() => {
-    track('share_moment', {});
-    toastAction('יצא טוב? שלחו לחבר שגם מעתיק מהלוח', 'לשלוח', async () => {
-      track('share_moment_yes', {}); track('invite_send', { from: 'moment' });
-      const text = 'תראו מה מצאתי: מצלמים את הלוח והוא מקליד את זה למחברת. בחינם, ומי שנרשם מהקישור שלי מקבל מתנה:', url = inviteLink();
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'המחברות שלי', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-      window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
-    }, 10000);
-  }, 3500);
+/* ===== לשלוח דף לכיתה בוואטסאפ (27.12.2026, עמית) ===== */
+// אחרי צילום לוח / סיכום / דף תרגול / דף חזרה: כרטיס קטן "הכיתה צריכה את זה?". שולחים רק את הדף הזה, לא את המחברת:
+// shares/{id} חדש עם page: 1, mode copy, בלי locked – כל מי שיש לו את הקישור ומחובר קורא ושומר עותק (בלי בקשת אישור, כי כל הכיתה נכנסת).
+// הקישור: ?s=<id>&p=1&cl=<כיתה> – p = מסך כניסה שמסביר שמחכה דף, cl = ממלא מראש את בית הספר והכיתה (כמו classInvite).
+// ביטול: בעל הדף פותח את הקישור ולוחץ "ביטול הקישור". n.pages במחברת = הדפים שנשלחו ממנה (נמחקים כשהמחברת בפח)
+const PAGE_KIND = { ocr: ['הלוח מוקלד ומוכן', 'צילמתי את הלוח והוא הוקלד לדף'], sum: ['הסיכום מוכן', 'סיכום למבחן'], pr: ['דף התרגול מוכן', 'דף תרגול למבחן'], kit: ['דף החזרה מוכן', 'דף חזרה למבחן'], chat: ['', 'הסבר מהעוזר הלימודי'] };
+const nbTitleOf = id => ((notebooks.find(x => x.id === id) || {}).title) || 'דף מהמחברת';
+const pageText = h => { const t = document.createElement('div'); t.innerHTML = h; return t.textContent.trim(); };
+let pageCardT = 0;
+function pageCardOff() { clearTimeout(pageCardT); document.querySelector('.pg-pop')?.remove(); }
+function pageCard(p, left = 12) {
+  pageCardOff();
+  if (!me || pageText(p.html).length < 20) return;
+  pageCardT = setTimeout(() => {
+    if (openId !== p.nb || document.querySelector('#dialogRoot .overlay, .tour-ov')) { if (left) pageCard(p, left - 1); return; }
+    const w = document.createElement('div'); w.className = 'pg-pop'; w.setAttribute('role', 'status');
+    w.innerHTML = `<span class="pg-ic"><svg aria-hidden="true"><use href="#i-users"/></svg></span><div class="pg-tx"><b>${PAGE_KIND[p.kind][0]}</b><small>גם הכיתה צריכה את זה?</small></div><button type="button" class="btn btn-primary pg-go">לשלוח לכיתה</button><button type="button" class="skn-x" aria-label="סגירה">✕</button>`;
+    document.body.appendChild(w); track('page_card', { k: p.kind });
+    w.querySelector('.pg-go').onclick = () => { pageCardOff(); pageSend(p); };
+    w.querySelector('.skn-x').onclick = () => { pageCardOff(); track('page_card_x', { k: p.kind }); };
+  }, left === 12 ? 2900 : 1500);
 }
+const pageUrl = id => shareUrl(id) + '&p=1' + (school && school.c && school.g ? `&cl=${school.c}-${school.g}-${school.k || 0}` : '');
+function pageSend(p) {
+  if (!me) return;
+  const ref = doc(collection(db, 'shares')), nb = notebooks.find(x => x.id === p.nb), html = clean(p.html), t0 = String(p.title || 'דף מהמחברת').slice(0, 80);
+  let used = false;
+  track('page_open', { k: p.kind });
+  dialog(d => {
+    d.classList.add('pg-dlg');
+    d.innerHTML = `<h3>לשלוח את הדף לכיתה</h3><p class="muted-s">החברים יראו <b>${p.kind === 'chat' ? 'רק את מה שכתוב כאן למטה</b>' : 'רק את הדף הזה</b>, לא את שאר המחברת'}. מי שיש לו את הקישור יכול לקרוא ולשמור עותק.</p>${p.kind === 'chat' ? '<p class="pg-warn"><svg aria-hidden="true"><use href="#i-eye"/></svg><span><b>השאלות שלך ושאר השיחה לא נשלחות.</b> יש פה משהו אישי? אפשר למחוק אותו כאן לפני ששולחים.</span></p>' : ''}
+      <label class="pg-l" for="pgT">שם הדף</label><input id="pgT" maxlength="80" dir="auto"><div class="ai-box pg-prev" aria-label="הדף שיישלח"></div><p class="muted-s pg-st" role="status">מכין קישור...</p>`;
+    const inp = d.querySelector('#pgT'), st = d.querySelector('.pg-st'), pv = d.querySelector('.pg-prev'); inp.value = t0; pv.innerHTML = html; loadImages(pv); renderFiles(pv); if (p.kind === 'chat') { pv.classList.add('all'); pv.contentEditable = 'true'; pv.setAttribute('role', 'textbox'); pv.setAttribute('aria-multiline', 'true'); }
+    const row = document.createElement('div'); row.className = 'row';
+    const wa = document.createElement('a'); wa.className = 'btn btn-primary off'; wa.target = '_blank'; wa.rel = 'noopener'; wa.setAttribute('aria-disabled', 'true'); wa.innerHTML = '<svg aria-hidden="true"><use href="#i-send"/></svg>שליחה בוואטסאפ';
+    const cp = document.createElement('button'); cp.className = 'btn btn-ghost'; cp.textContent = 'העתקת הקישור'; cp.disabled = true;
+    const no = document.createElement('button'); no.className = 'btn btn-ghost'; no.textContent = 'ביטול'; no.onclick = closeDialog;
+    row.append(wa, cp, no); d.appendChild(row);
+    const title = () => inp.value.trim() || t0, url = pageUrl(ref.id);
+    const href = () => { wa.href = 'https://wa.me/?text=' + encodeURIComponent(`${PAGE_KIND[p.kind][1]}: "${title()}"\nנכנסים עם Google ואפשר לקרוא ולשמור עותק:\n${url}`); };
+    const lock = (off, msg) => { wa.classList.toggle('off', off); if (off) wa.setAttribute('aria-disabled', 'true'); else wa.removeAttribute('aria-disabled'); cp.disabled = off; st.classList.toggle('hidden', !msg); st.textContent = msg || ''; };
+    // נשלח באמת: רושמים במחברת כדי שאפשר יהיה לבטל
+    const done = how => {
+      track('page_send', { k: p.kind, how });
+      if (used) return; used = true;
+      if (nb) { nb.pages = [...(nb.pages || []), ref.id]; updateDoc(nbDoc(nb.id), { pages: nb.pages }).catch(() => {}); }
+    };
+    // שינו את השם או מחקו משהו מהדף: אי אפשר לשלוח עד שהשינוי נשמר – כדי שהחברים לא יראו את מה שנמחק
+    let edN = 0, edT = 0, edBody = false;
+    const edited = () => {
+      const k = ++edN; clearTimeout(edT); lock(true, 'שומר את השינוי...');
+      edT = setTimeout(async () => {
+        try {
+          const h = edBody ? clean(pv.innerHTML) : html;
+          if (!pageText(h)) { st.textContent = 'הדף ריק. אין מה לשלוח.'; return; }
+          await made; if (!pageTestMode) await updateDoc(ref, { title: title(), html: h, updatedAt: Date.now() });
+          if (k === edN) { href(); lock(false); }
+        } catch (e) { console.error(e); if (k === edN) st.textContent = 'השינוי לא נשמר, אז אי אפשר לשלוח. סגרו ונסו שוב.'; }
+      }, 500);
+    };
+    inp.oninput = edited; pv.oninput = () => { edBody = true; edited(); };
+    wa.onclick = e => { if (wa.classList.contains('off')) { e.preventDefault(); return; } href(); done('wa'); setTimeout(closeDialog, 400); };
+    cp.onclick = async () => { done('copy'); try { await navigator.clipboard.writeText(url); cp.textContent = 'הועתק ✓'; } catch { st.classList.remove('hidden'); st.textContent = url; } };
+    const slow = setTimeout(() => { st.textContent = 'זה לוקח יותר מהרגיל. בדקו שיש אינטרנט.'; }, 9000);
+    const made = (pageTestMode ? Promise.resolve() : setDoc(ref, { owner: me.uid, ownerName: firstName() || 'חבר', nb: p.nb || '', title: t0, html, color: (nb && nb.color) || COLORS[0], ...(nb && !isPres(nb) ? { ...lookOf(nb), layout: '' } : {}), mode: 'copy', page: 1, createdAt: Date.now(), updatedAt: Date.now() }));
+    made.then(() => { clearTimeout(slow); if (!edN) { href(); lock(false); } })
+      .catch(e => { clearTimeout(slow); console.error(e); st.textContent = 'לא הצלחתי ליצור קישור. סגרו ונסו שוב.'; });
+    // סגרו בלי לשלוח – הקישור נמחק
+    const w = setInterval(() => { if (d.isConnected) return; clearInterval(w); if (!used && !pageTestMode) made.then(() => deleteDoc(ref)).catch(() => {}); }, 1000);
+  });
+}
+// בעל הדף פתח את הקישור של עצמו: אפשר לבטל אותו
+function pageStopPaint(id, s, mine) {
+  $('shPageStop')?.remove(); if (!mine || !s.page) return;
+  if (!notebooks.some(n => n.id === s.nb)) $('shCopy').classList.add('hidden');   // דף חזרה מהעוזר – אין מחברת לפתוח
+  const b = document.createElement('button'); b.type = 'button'; b.id = 'shPageStop'; b.className = 'btn btn-ghost danger-t'; b.textContent = 'ביטול הקישור';
+  b.onclick = async () => { b.disabled = true; try { await deleteDoc(shareDoc(id)); closeShare(); toast('הקישור בוטל. החברים כבר לא יכולים לפתוח את הדף'); } catch (e) { console.error(e); b.disabled = false; toast('לא הצלחתי לבטל'); } };
+  $('shOwner').after(b);
+}
+// הגיעו מקישור של דף ועוד לא מחוברים: מסך הכניסה מסביר שמחכה להם דף
+function pageLoginPaint() {
+  if (new URLSearchParams(location.search).get('p') !== '1') return false;
+  if ($('pgLogin')) return true;
+  const b = document.createElement('div'); b.id = 'pgLogin'; b.className = 'pg-login';
+  b.innerHTML = '<span class="pg-ic"><svg aria-hidden="true"><use href="#i-doc"/></svg></span><div><b>חבר מהכיתה שלח לך דף</b><span>נכנסים עם Google, והדף נפתח לבד. בחינם.</span></div>';
+  $('loginTitle').before(b); track('page_visit', {}); return true;
+}
+let pageTestMode = false;
+if (location.hostname === 'localhost') window.__pageTest = (what, p) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; pageTestMode = true; if (what === 'card') pageCard(p); if (what === 'send') pageSend(p); if (what === 'chat') { $('login').classList.add('hidden'); $('app').classList.remove('hidden'); showTab('chat'); chatHistory = p; chatRender(); } if (what === 'login') { history.replaceState(null, '', '?s=abc123&p=1'); pageLoginPaint(); } if (what === 'view') { $('shareView').classList.remove('hidden'); document.body.classList.add('viewing-share'); shareRender('abc123', { exists: () => true, data: () => p }); } };   // רק לבדיקה מקומית
+
+/* ===== שאלה קצרה: "סיפרת לחברים על האתר?" (27.12.2026, עמית) ===== */
+// רק לתלמידים (לא מורה/הורה) שמילאו בית ספר אחר (לא טהר לב), מהכניסה השלישית, לכל היותר פעמיים (שבוע ביניהן) ועד שעונים. התשובה ב-stats/{uid}.frq {a, t, at};
+// בניהול האתר, לשונית "בתי ספר" – admFrq. ביום שהשאלה קופצת אין חלון "חדש באתר"
+const FRQ_HOME = 482786, FRQ_A = { yes: 'כן', later: 'עוד לא', no: 'לא בא לי' };   // הסמל של יורם טהר-לב ב-schools.json
+const isTaharLev = s => !!s && (+s.c === FRQ_HOME || /טהר[\s\-־]*לב/.test(s.n || ''));
+let frqT = 0;
+const frqOk = () => { if (!me || isAdmin() || shareParam || !school || !school.g || schRoleOf(school) || isTaharLev(school)) return false; try { if (localStorage.getItem('news:frq:' + me.uid)) return false; } catch { return false; } const c = schLs('frq') || { n: 0, t: 0 }; return ((schLs('schEnt') || {}).n || 0) >= 3 && c.n < 2 && Date.now() - c.t > 7 * 864e5 && schLs('newsDay') !== todayKey(); };
+function frqSoon(left = 6) {
+  clearTimeout(frqT); if (!frqOk()) return;
+  frqT = setTimeout(() => {
+    if (!frqOk() || document.querySelector('.frq')) return;
+    if ($('home').classList.contains('hidden') || document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap, #hcPanel, .sk-nudge, .toast.has-act')) { if (left) frqSoon(left - 1); return; }
+    const c = schLs('frq') || { n: 0 }; schLs('frq', { n: c.n + 1, t: Date.now() }); schLs('newsDay', todayKey()); frqShow();
+  }, 7000);
+}
+function frqShow() {
+  document.querySelector('.frq')?.remove();
+  const w = document.createElement('section'); w.className = 'frq'; w.setAttribute('aria-label', 'שאלה קצרה');
+  w.innerHTML = `<button type="button" class="skn-x" aria-label="סגירה">✕</button><b>סיפרת לחברים על האתר?</b><small>התשובה מגיעה רק לצוות האתר</small><div class="frq-a">${Object.entries(FRQ_A).map(([k, t]) => `<button type="button" class="btn btn-ghost" data-a="${k}">${t}${k === 'no' ? ', כי...' : ''}</button>`).join('')}</div>`;
+  document.body.appendChild(w); track('frq_show', {});
+  w.querySelector('.skn-x').onclick = () => { w.remove(); track('frq_x', {}); };
+  const send = async (a, t, btn) => {
+    btn.disabled = true;
+    try {
+      await setDoc(statsDoc(me.uid), { frq: { a, t: t.trim().slice(0, 200), at: Date.now() } }, { merge: true });
+      try { localStorage.setItem('news:frq:' + me.uid, '1'); } catch {}
+      track('frq_answer', { a }); w.innerHTML = '<b>תודה, זה עוזר לנו!</b>'; setTimeout(() => w.remove(), 2200);
+    } catch (e) { console.warn('frq', e && e.message); btn.disabled = false; toast('לא הצלחתי לשלוח. נסו שוב'); }
+  };
+  w.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    if (b.dataset.a !== 'no') return send(b.dataset.a, '', b);
+    w.querySelector('.frq-a').innerHTML = '<textarea maxlength="200" rows="2" dir="auto" aria-label="למה לא?" placeholder="לא בא לי, כי..."></textarea><button type="button" class="btn btn-primary">שליחה</button>';
+    const ta = w.querySelector('textarea'), go = w.querySelector('.btn-primary'); ta.focus(); go.onclick = () => send('no', ta.value, go);
+  });
+}
+function admFrq(list) {
+  const L = list.filter(u => u.frq && FRQ_A[u.frq.a]).sort((a, b) => (b.frq.at || 0) - (a.frq.at || 0)), why = L.filter(u => u.frq.t);
+  const can = list.filter(u => u.sch && +u.sch.c && u.sch.g && !isTaharLev(u.sch)).length;
+  return `<div class="card adm-sch"><h3>"סיפרת לחברים על האתר?"</h3><p class="muted-s">השאלה מופיעה רק למי שמילא בית ספר אחר, לא טהר לב (${can}). ענו: ${L.length}.</p>
+    <div class="adm-sch-sum">${Object.entries(FRQ_A).map(([k, t]) => `<div><b>${L.filter(u => u.frq.a === k).length}</b><span>${t}</span></div>`).join('')}</div>
+    ${why.length ? `<h4>מה הם כתבו</h4><div class="adm-sch-list">${why.map(u => `<div class="adm-sch-row"><div><b dir="auto">${esc(String(u.frq.t).slice(0, 200))}</b> <small class="muted-s">${esc((u.sch && u.sch.n) || '')} ${esc(classLabel(u.sch))} · ${esc(fmtDate(u.frq.at))}</small></div></div>`).join('')}</div>` : ''}</div>`;
+}
+if (location.hostname === 'localhost') window.__frqTest = l => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; return l && l.c ? (school = l, schLs('schEnt', { n: 5, t: Date.now() }), localStorage.removeItem('newsDay:' + me.uid), frqOk()) : l ? admFrq(l) : frqShow(); };   // רק לבדיקה מקומית
+
 // חברים שעשו עסקה עם בעל האתר: בכניסה (פעם ביום, עד שמגיעים ליעד) קופץ להם החלון עם הקישור האישי
 const INVITE_POP_HASH = ['aa9d96ac3cb8f360698244404309411b16cf62fadde1fadda77f0979944b9427'];   // SHA-256 של 'my-notebooks:' + האימייל באותיות קטנות
 async function invitePopMaybe() {
@@ -12992,7 +13132,7 @@ function xsSoon(left = 8) {
     const why = me && !shareParam ? xsWhy() : ''; if (!why) return;
     const home = !$('home').classList.contains('hidden') && $('loading').classList.contains('hidden');
     if (!home && (why !== 'pop' || $('shopView').classList.contains('hidden'))) return;   // יחזור כשחוזרים למסך הבית (אחרי קנייה – גם בחנות)
-    if (document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap, .gift-wrap, .pg-pop, #hcPanel') || !wallet || (why === 'in' && !nbSnapOk)) { if (left) xsSoon(left - 1); return; }
+    if (document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap, .gift-wrap, .pg-pop, .frq, #hcPanel') || !wallet || (why === 'in' && (!nbSnapOk || document.querySelector('.sk-nudge, .toast.has-act')))) { if (left) xsSoon(left - 1); return; }
     const mark = t => { try { localStorage.setItem(`news:${t}-` + todayKey() + ':' + me.uid, '1'); } catch {} };
     mark(why === 'in' ? 'xi' : 'xs'); if (why === 'chat') mark('xc');
     schLs('newsDay', todayKey()); schLs('xsDay', todayKey());

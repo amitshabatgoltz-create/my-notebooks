@@ -1,5 +1,4 @@
-/* =========================================================
-   המחברות שלי — עיצוב מודרני ונקי
+/* ==================================================   המחברות שלי — עיצוב מודרני ונקי
    ========================================================= */
 :root{
   --bg:#FBFBFD; --surface:#FFFFFF; --side:#F3F3F7;
@@ -1467,8 +1466,7 @@ html.gs .btn:active{transform:none}
 .tabbar .nav-pill{border-radius:12px;background:var(--accent-soft);box-shadow:none}
 .side-nav.has-pill button.on,.side-nav.has-pill button[data-tab="chat"].on{background:none;box-shadow:none}
 
-/* =========================================================
-   עיצוב "מסלול שבועי": צבעים אחידים, בלי מעברי צבע, והשבוע במרכז מסך הבית
+/* ==================================================   עיצוב "מסלול שבועי": צבעים אחידים, בלי מעברי צבע, והשבוע במרכז מסך הבית
    ========================================================= */
 :root{
   --bg:#F5F5FA;--side:#F5F5FA;--muted:#5F5F6B;--line:#E6E6EF;
@@ -4607,3 +4605,32 @@ html[data-theme="dark"] .mv-big em.up{color:#8CE99A}html[data-theme="dark"] .mv-
 .mv-bars .adm-bar i{max-height:calc(100% - 38px);max-width:34px;margin:0 auto}.mv-bars .adm-bar.old i{background:color-mix(in srgb,var(--muted) 55%,transparent)}
 @media (max-width:560px){.gr-table.mv-t th:nth-child(3),.gr-table.mv-t td:nth-child(3){display:table-cell}}
 @media (max-width:700px){.mv-ch2{grid-template-columns:1fr}.mv-t th,.mv-t td{padding:8px 4px}}
+/* לשלוח דף לכיתה + שאלה קצרה (27.12.2026) */
+.pg-pop{position:fixed;z-index:55;bottom:24px;inset-inline-start:24px;display:flex;align-items:center;gap:11px;max-width:min(430px,calc(100vw - 24px));padding:12px;border-radius:20px;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px -14px rgba(20,20,40,.35);animation:sknIn .45s cubic-bezier(.2,.8,.2,1) both}
+.pg-ic{flex:none;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.pg-ic svg{width:22px;height:22px}
+.pg-tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.pg-tx b{font-size:14.5px;font-weight:800}
+.pg-tx small{font-size:13px;color:var(--muted)}
+.pg-go{flex:none;padding:9px 15px;font-size:14px}
+.pg-dlg .pg-prev.all{max-height:none}
+.pg-l{display:block;font-size:13.5px;font-weight:700;margin:4px 0 6px}
+.pg-dlg .pg-prev{max-height:34vh;margin-top:12px;font-size:14.5px}
+.cm-tools .cm-cls{width:auto;display:inline-flex;align-items:center;gap:6px;padding:0 10px;font-size:13px;font-weight:700;color:var(--accent)}
+.pg-warn{display:flex;gap:9px;align-items:flex-start;margin:0 0 12px;padding:11px 13px;border-radius:14px;background:var(--accent-soft);font-size:14px;line-height:1.5}
+.pg-warn svg{flex:none;width:20px;height:20px;margin-top:1px;color:var(--accent)}
+.pg-dlg .btn svg{width:18px;height:18px;margin-inline-end:7px}
+.pg-dlg .btn.off{opacity:.5;cursor:default}
+.pg-login{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:13px 14px;border-radius:16px;background:var(--accent-soft);text-align:start}
+.pg-login b{display:block;font-size:16px}
+.pg-login div span{display:block;font-size:13.5px;color:var(--muted);line-height:1.45}
+#shPageStop{margin:0 0 18px}
+.frq{position:fixed;z-index:55;bottom:24px;inset-inline-end:24px;width:min(360px,calc(100vw - 24px));padding:16px;border-radius:20px;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px -14px rgba(20,20,40,.35);animation:sknIn .45s cubic-bezier(.2,.8,.2,1) both}
+.frq>b{display:block;font-size:16px;padding-inline-end:30px}
+.frq>small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.frq .skn-x{position:absolute;top:10px;inset-inline-end:10px}
+.frq-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.frq-a .btn{padding:9px 14px;font-size:14px}
+.frq-a .btn-ghost{border:1px solid var(--line);background:var(--bg)}
+.frq-a textarea{flex:1 1 100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:none}
+@media (max-width:820px){.pg-pop,.frq{bottom:calc(84px + env(safe-area-inset-bottom));inset-inline:12px;width:auto;max-width:none}}
