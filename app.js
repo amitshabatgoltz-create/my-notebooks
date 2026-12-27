@@ -12819,8 +12819,7 @@ const xsMine = () => !!me && !!school && +school.c === XS_SCHOOL && xsGot() < XS
 const xsKeys = () => { const a = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('news:xs-') && k.endsWith(':' + me.uid)) a.push(k); } } catch {} return a; };
 const xsRecent = k => k.some(x => Date.now() - fromKey(x.slice(8, 18)).getTime() < 7 * 864e5);   // קפץ ב-7 הימים האחרונים
 const xsToday = () => !!me && schLs('xsDay') === todayKey();
-const xsTx = `${XS_NOW} כשהחבר נרשם, ועוד ${XS_BONUS} כשהוא בוחר באתר את בית הספר שלו.`;
-const xsCard = () => `<div class="card fr-amb xs-card"><span class="fr-amb-ic xs-ic"><svg aria-hidden="true"><use href="#i-lumix"/></svg></span><div><b>${XS_NOW + XS_BONUS} לומיקס על כל חבר מבית ספר אחר</b><small>${xsTx} עד ${(XS_MAX * (XS_NOW + XS_BONUS)).toLocaleString('he-IL')} לומיקס בסך הכל${xsGot() ? ` · קיבלת על ${xsGot()} מתוך ${XS_MAX}` : ''}.</small></div><button type="button" class="btn btn-primary xs-go">לשלוח לחבר</button></div>`;
+const xsCard = () => `<div class="card fr-amb xs-card"><span class="fr-amb-ic xs-ic"><svg aria-hidden="true"><use href="#i-lumix"/></svg></span><div><b>${XS_NOW + XS_BONUS} לומיקס על כל חבר מבית ספר אחר</b><small>עד ${(XS_MAX * (XS_NOW + XS_BONUS)).toLocaleString('he-IL')} לומיקס בסך הכל${xsGot() ? ` · קיבלת על ${xsGot()} מתוך ${XS_MAX}` : ''}.</small></div><button type="button" class="btn btn-primary xs-go">לשלוח לחבר</button></div>`;
 const xsWire = (root, from) => root.querySelectorAll('.xs-go').forEach(b => b.onclick = () => inviteSend('xs-' + from));
 function xsSoon(left = 8) {
   clearTimeout(xsT);
@@ -12838,7 +12837,7 @@ function xsDialog() {
   dialog(d => {
     d.classList.add('welcome-dlg', 'news-dlg');
     d.innerHTML = `<div class="wl-icon xs-ic"><svg aria-hidden="true"><use href="#i-lumix"/></svg></div><h3>${XS_NOW + XS_BONUS} לומיקס על חבר מבית ספר אחר</h3>
-      <p>יש לך חבר מהחוג, מהשכונה או מהמשפחה שלומד בבית ספר אחר? שולחים לו את הקישור שלך, ומקבלים ${XS_NOW + XS_BONUS} לומיקס על כל אחד שמצטרף.</p><p class="muted-s">${xsTx}</p>`;
+      <p>יש לך חבר מהחוג, מהשכונה או מהמשפחה שלומד בבית ספר אחר? שולחים לו את הקישור שלך, ומקבלים ${XS_NOW + XS_BONUS} לומיקס על כל אחד שמצטרף.</p>`;
     const row = document.createElement('div'); row.className = 'row wl-end';
     const go = document.createElement('button'); go.className = 'btn btn-primary wl-go'; go.textContent = 'לשלוח לחבר';
     go.onclick = () => { track('xs_go', {}); inviteSend('xs-pop'); closeDialog(); };
