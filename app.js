@@ -4097,7 +4097,7 @@ function renderHome() {
   renderStats(); homeAskChips(); try { homeCustomApply(); } catch (e) { console.warn('home custom', e); }
   morningPaint(); hanPaint();
   homeFirstPaint();
-  schoolPaint(); pwaPaint(); pushPopSoon(); newsPopSoon();
+  schoolPaint(); pwaPaint(); pushPopSoon(); newsPopSoon(); xsSoon();
   $('homeNotesN').textContent = notebooks.length === 1 ? 'מחברת אחת' : notebooks.length ? `${notebooks.length} מחברות` : 'כל המחברות במקום אחד';
   const now = new Date();
   $('homeDate').textContent = `יום ${HE_DAYS[now.getDay()]}, ${now.getDate()} ב${HE_MONTHS[now.getMonth()]}`;
@@ -5136,6 +5136,7 @@ function pushPopSoon(left = 10) {
   clearTimeout(pushPopT);
   pushPopT = setTimeout(() => {
     if (!me || !PUSH_OK || Notification.permission !== 'default' || shareParam) return;
+    if (xsToday()) return;   // היום כבר קפצה ההודעה על חבר מבית ספר אחר
     const pp = schLs('pushPop') || { n: 0, t: 0 };
     if (pp.n >= 3 || Date.now() - pp.t < 7 * 864e5) return;
     if (schoolLoaded && !school && schLs('schPop3') !== (schLs('schEnt') || {}).n) return;   // קודם בית ספר וכיתה
@@ -11718,12 +11719,12 @@ const SHOP = [
   { id: 'hb_space', g: 'home', p: 200, t: 'עיצוב שלם חלל למסך הבית' }, { id: 'hb_forest', g: 'home', p: 200, t: 'עיצוב שלם יער למסך הבית' }, { id: 'hb_photo', g: 'home', p: 150, t: 'תמונה שלי לרקע' },
 ];
 const SKINS = { gold: '#C98A04', chalk: '#2F7D5B', sunset: '#EE5A4F', ocean: '#0B86B5' };
-const EARN_TX = { gift: 'מתנה מעמית', friendBack: 'על החברים שכבר הבאת', day: 'כניסה יומית', big: 'פרס גדול ברצף', ocr: 'צילום לוח', nb: 'כתבת במחברת', friend: 'חבר הצטרף מהקישור שלך', ask: 'שאלת את העוזר', quest: 'השלמת את היום שלך!', fc: 'הכנת כרטיסיות', sum: 'עשית סיכום', pr: 'עשית דף תרגול', han: 'נר חנוכה', hanGelt: 'דמי חנוכה', hanOil: 'פך שמן', hanBig: 'פרס חנוכה', hanFriend: 'חבר הדליק נר דרך הקישור שלך', refWelcome: 'חבר הביא אותך – מתנת הצטרפות' };
+const EARN_TX = { gift: 'מתנה מעמית', friendBack: 'על החברים שכבר הבאת', day: 'כניסה יומית', big: 'פרס גדול ברצף', ocr: 'צילום לוח', nb: 'כתבת במחברת', friend: 'חבר הצטרף מהקישור שלך', ask: 'שאלת את העוזר', quest: 'השלמת את היום שלך!', fc: 'הכנת כרטיסיות', sum: 'עשית סיכום', pr: 'עשית דף תרגול', han: 'נר חנוכה', hanGelt: 'דמי חנוכה', hanOil: 'פך שמן', hanBig: 'פרס חנוכה', hanFriend: 'חבר הדליק נר דרך הקישור שלך', refWelcome: 'חבר הביא אותך – מתנת הצטרפות', friendX: 'חבר מבית ספר אחר' };
 // משימות היום – אותה רשימה כמו QUEST_KINDS בשרת. day = נכנסת היום (קורה לבד)
 // (24.11.2026) המשימות מתחלפות כל יום – אותה טבלה בשרת (QUEST_PAIRS). 'day' תמיד ראשון
 // (25.11.2026) משימה נספרת רק כשבאמת סיימו (הכניסו למחברת / עברו על כרטיסיות). השרת בודק שה-AI באמת הכין את זה היום
 let questCallFn = null;
-function questClaim(k) { if (!me) return; try { if (!questCallFn) questCallFn = httpsCallable(getFunctions(fb, 'europe-west1'), 'questDone', { timeout: 20000 }); questCallFn({ k }).catch(() => {}); } catch {} }
+function questClaim(k) { if (!me) return; xsDone = Date.now(); try { if (!questCallFn) questCallFn = httpsCallable(getFunctions(fb, 'europe-west1'), 'questDone', { timeout: 20000 }); questCallFn({ k }).catch(() => {}); } catch {} }
 const QUEST_DEF = { day: { t: 'להיכנס לאתר', done: 'נכנסת – הרצף נשמר' }, ocr: { t: 'לצלם לוח ולהכניס למחברת', done: 'צילמת לוח', go: 'לצלם' }, ask: { t: 'לשאול את העוזר שאלה', done: 'שאלת את העוזר', go: 'לשאול' }, fc: { t: 'להכין כרטיסיות ולעבור על 5', done: 'עברת על כרטיסיות', go: 'למחברות' }, sum: { t: 'לעשות סיכום ולשמור אותו', done: 'עשית סיכום', go: 'למחברות' }, nb: { t: 'לכתוב במחברת (לפחות 30 אותיות)', done: 'כתבת במחברת', go: 'למחברות' }, pr: { t: 'לעשות דף תרגול ולשמור אותו', done: 'עשית דף תרגול', go: 'לתרגל' } };
 const QUEST_PAIRS = [['ocr', 'fc'], ['ask', 'sum'], ['nb', 'ocr'], ['fc', 'ask'], ['sum', 'pr'], ['ocr', 'ask'], ['nb', 'fc'], ['pr', 'ask']];
 // כמה לומיקס כל צעד נותן – לפי EARN בשרת (לשנות בשניהם)
@@ -11779,8 +11780,8 @@ function walletPaint(prev) {
   if (got > 0) {
     const t = (wallet.log && wallet.log[0] && wallet.log[0].t) || '', m = wallet.log && wallet.log[0] && wallet.log[0].m;
     // (14.12.2026, עמית) עם השם: "דני הצטרף מהקישור שלך" / "דני הביא אותך"
-    const lbl = t === 'gift' && m ? 'מתנה מ' + m : t === 'friend' && m ? `${m} הצטרף/ה מהקישור שלך` : t === 'refWelcome' && m ? `${m} הביא/ה אותך – מתנת הצטרפות` : (EARN_TX[t] || '');
-    chalkBurst(got, lbl, t === 'quest' || t === 'big' || t === 'friend' || t === 'refWelcome', was, now);
+    const lbl = t === 'gift' && m ? 'מתנה מ' + m : t === 'friend' && m ? `${m} הצטרף/ה מהקישור שלך` : t === 'friendX' && m ? `${m} מבית ספר אחר – בונוס` : t === 'refWelcome' && m ? `${m} הביא/ה אותך – מתנת הצטרפות` : (EARN_TX[t] || '');
+    chalkBurst(got, lbl, t === 'quest' || t === 'big' || t === 'friend' || t === 'friendX' || t === 'refWelcome', was, now);
     track('chalk_earn', { n: got, t });
   } else $('chalkN').textContent = now.toLocaleString('he-IL');
   earnTagsPaint(); giftPaint(); hanPaint();
@@ -12222,11 +12223,13 @@ function shopPaint(d) {
         <div class="sp-bal"><span class="sp-coin"><svg aria-hidden="true"><use href="#i-lumix"/></svg></span><b>${bal.toLocaleString('he-IL')}</b><small>לומיקס שלך</small></div></div>`
     : `<button class="bd-x" type="button" aria-label="סגירה">✕</button>
     <div class="bd-head"><h3>חנות הלומיקס</h3><div class="bd-bal"><svg aria-hidden="true"><use href="#i-lumix"/></svg><b>${bal.toLocaleString('he-IL')}</b><span>לומיקס</span></div></div>`;
+  const xs = xsMine() && (shopTab === 'earn' || (shopTab !== 'streak' && bal < 40)) ? xsCard() : '';   // חסר לומיקס? זו הדרך הכי מהירה
   d.innerHTML = `${head}
     <div class="bd-tabs" role="tablist">${[...(dStreak ? [['streak', 'רצף']] : []), ['ai', 'שימושים'], ['skin', 'עיצובים'], ['earn', 'איך מרוויחים']].map(([k, t]) => `<button role="tab" data-tab="${k}" class="${shopTab === k ? 'on' : ''}" aria-selected="${shopTab === k}">${t}</button>`).join('')}</div>
-    <div class="bd-list${page && shopTab !== 'streak' ? ' sp-grid' : ''}">${list}</div>
+    ${xs}<div class="bd-list${page && shopTab !== 'streak' ? ' sp-grid' : ''}">${list}</div>
     ${shopTab !== 'earn' && bal < 6 ? '<p class="bd-hint">עוד אין לך מספיק לומיקס? בלשונית "איך מרוויחים" רואים מה עושים.</p>' : ''}
     <div class="bd-tray" aria-hidden="true"><i></i><i></i><i></i><em></em></div>`;
+  xsWire(d, 'shop');
   d.querySelector('.bd-x')?.addEventListener('click', closeDialog);
   d.querySelectorAll('.bd-tabs button').forEach(b => b.onclick = () => { shopTab = b.dataset.tab; shopPaint(d); });
   d.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => { skinSet(b.dataset.skin); shopPaint(d); });
@@ -12774,6 +12777,7 @@ function renderFriends() {
       </div>
       <div class="fr-ring" style="--p:${Math.round(Math.min(n, 10) / 10 * 100)}" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52"/><circle class="fr-ring-on" cx="60" cy="60" r="52" pathLength="100"/></svg><span><svg><use href="#i-crown"/></svg><small>${Math.min(n, 10)}/10</small></span></div>
     </div>
+    ${xsMine() ? xsCard() : ''}
     <div class="card fr-amb"><span class="fr-amb-ic"><svg aria-hidden="true"><use href="#i-crown"/></svg></span><div><b>${n >= 10 ? 'אתה שגריר!' : `שגריר ב-10 חברים${toAmb ? ` · עוד ${toAmb}` : ''}`}</b><small>שגריר מקבל פי 2 מכל ה-AI כל יום ותג ליד השם שחברים רואים.</small></div><button type="button" class="btn btn-ghost" id="frShop">לחנות הלומיקס</button></div>
     <div class="fr-cols">
       <div class="card fr-how"><h3>איך זה עובד</h3>
@@ -12789,15 +12793,58 @@ function renderFriends() {
   const copy = async () => { try { await navigator.clipboard.writeText(url); toast('הקישור הועתק ✓'); } catch { inp.select(); toast('סמן את הקישור והעתק'); } };
   $('frCopy').onclick = copy; $('frCopy2').onclick = copy;
   $('frShop').onclick = () => shopOpen('skin');
-  $('frShare').onclick = async () => {
-    const text = `קיבלת הזמנה מ${(myName() || 'חבר').split(' ')[0]} לאתר "המחברות שלי"!
+  $('frShare').onclick = () => inviteSend('page');
+  xsWire(box, 'page');
+}
+async function inviteSend(from) {
+  const url = inviteLink();
+  const text = `קיבלת הזמנה מ${(myName() || 'חבר').split(' ')[0]} לאתר "המחברות שלי"!
 אתר חינמי ללימודים: מצלמים את הלוח והוא נכנס למחברת, וסיכום למבחן בלחיצה.
 נכנסים מהקישור ומקבלים מתנה:`;
-    track('invite_send', { from: 'page' });
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'המחברות שלי', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-    window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
-  };
+  track('invite_send', { from });
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'המחברות שלי', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
 }
+/* ===== חבר מבית ספר אחר (27.12.2026, עמית): מי שמיורם טהר-לב (כפר סבא) ומביא חבר מבית ספר אחר – 100 לומיקס ===== */
+// 20 מיד + 80 כשהחבר ממלא בית ספר אחר. השרת נותן (xsPay ב-functions/index.js – אותם מספרים שם).
+// מתי קופץ: חמישי מ-14:00 או שישי מ-10:00 (לפני שפוגשים חברים מהחוג ומהשכונה), רק אחרי שסיימו משהו (questClaim) וחזרו למסך הבית.
+// פעם בשבוע, עד XS_POPS פעמים בסך הכל. המפתח מתחיל ב-news: – נשמר בחשבון (SEEN_RE), אז לא קופץ שוב במכשיר אחר
+const XS_SCHOOL = 482786, XS_NOW = 20, XS_BONUS = 80, XS_POPS = 4, XS_WHEN = { 4: 14, 5: 10 };   // יום בשבוע: מאיזו שעה
+let xsDone = 0, xsT = 0;
+const xsMine = () => !!me && !!school && +school.c === XS_SCHOOL;
+const xsKeys = () => { const a = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('news:xs-') && k.endsWith(':' + me.uid)) a.push(k); } } catch {} return a; };
+const xsWeek = () => { const d = new Date(); d.setDate(d.getDate() - d.getDay()); return 'news:xs-' + key(d) + ':' + me.uid; };   // יום ראשון של השבוע
+const xsToday = () => !!me && schLs('xsDay') === todayKey();
+const xsTx = `${XS_NOW} כשהחבר נרשם, ועוד ${XS_BONUS} כשהוא בוחר באתר את בית הספר שלו.`;
+const xsCard = () => `<div class="card fr-amb xs-card"><span class="fr-amb-ic xs-ic"><svg aria-hidden="true"><use href="#i-lumix"/></svg></span><div><b>${XS_NOW + XS_BONUS} לומיקס על כל חבר מבית ספר אחר</b><small>${xsTx} עד 10 חברים בחודש.</small></div><button type="button" class="btn btn-primary xs-go">לשלוח לחבר</button></div>`;
+const xsWire = (root, from) => root.querySelectorAll('.xs-go').forEach(b => b.onclick = () => inviteSend('xs-' + from));
+function xsSoon(left = 8) {
+  clearTimeout(xsT);
+  if (!xsMine() || !xsDone) return;
+  xsT = setTimeout(() => {
+    const now = new Date(), from = XS_WHEN[now.getDay()];
+    if (!xsMine() || from === undefined || now.getHours() < from || Date.now() - xsDone > 30 * 60000 || schLs('newsDay') === todayKey()) return;
+    const k = xsKeys(), wk = xsWeek(); if (k.includes(wk) || k.length >= XS_POPS) return;
+    if ($('home').classList.contains('hidden')) return;   // יחזור כשחוזרים למסך הבית
+    if (document.querySelector('#dialogRoot .overlay, .tour-ov, .dv-wrap, .lx-intro, .cb-wrap, .gift-wrap, .pg-pop, #hcPanel')) { if (left) xsSoon(left - 1); return; }
+    try { localStorage.setItem(wk, '1'); } catch {} schLs('newsDay', todayKey()); schLs('xsDay', todayKey());
+    track('xs_pop', { n: k.length + 1 }); xsDialog();
+  }, 2500);
+}
+function xsDialog() {
+  dialog(d => {
+    d.classList.add('welcome-dlg', 'news-dlg');
+    d.innerHTML = `<div class="wl-icon xs-ic"><svg aria-hidden="true"><use href="#i-lumix"/></svg></div><h3>${XS_NOW + XS_BONUS} לומיקס על חבר מבית ספר אחר</h3>
+      <p>יש לך חבר מהחוג, מהשכונה או מהמשפחה שלומד בבית ספר אחר? שולחים לו את הקישור שלך, ומקבלים ${XS_NOW + XS_BONUS} לומיקס על כל אחד שמצטרף.</p><p class="muted-s">${xsTx}</p>`;
+    const row = document.createElement('div'); row.className = 'row wl-end';
+    const go = document.createElement('button'); go.className = 'btn btn-primary wl-go'; go.textContent = 'לשלוח לחבר';
+    go.onclick = () => { track('xs_go', {}); inviteSend('xs-pop'); closeDialog(); };
+    const no = document.createElement('button'); no.className = 'btn btn-ghost'; no.textContent = 'אחר כך';
+    no.onclick = () => { closeDialog(); track('xs_no', {}); };
+    row.append(go, no); d.appendChild(row);
+  });
+}
+if (location.hostname === 'localhost') window.__xsTest = (what, c = XS_SCHOOL) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; school = { c, n: 'בדיקה', g: 8, k: 3 }; if (what === 'pop') xsDialog(); if (what === 'soon') { xsDone = Date.now(); xsSoon(); } return xsMine(); };   // רק לבדיקה מקומית
 async function inviteDialog() {
   if (!me) return;
   track('invite', {});

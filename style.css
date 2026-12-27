@@ -4574,3 +4574,9 @@ html[data-theme="dark"] .han{border-color:rgba(246,199,68,.3);box-shadow:0 22px 
 .page[data-bg] #editor table{background:var(--surface);position:relative}
 /* (15.12.2026) דפים: הדפדפן "מעגן" את הגלילה כשהשורות זזות בין דפים, וזה הקפיץ את המסך למטה בזמן כתיבה */
 html:has(#notebook:not(.hidden) .page[data-layout="pages"]),html:has(#notebook:not(.hidden) .page[data-layout="pages"]) body{overflow-anchor:none}
+
+/* חבר מבית ספר אחר (27.12.2026) */
+.xs-card{margin:14px 0}
+.fr-amb-ic.xs-ic{background:var(--accent-soft)}
+.fr-amb-ic.xs-ic svg{width:34px;height:34px}
+.wl-icon.xs-ic svg{width:44px;height:44px}
