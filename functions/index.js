@@ -219,21 +219,19 @@ async function takeGlobal(kind, owner) {
   }
 }
 // בקשה שנכשלה לפני שנשלחה תשובה – מחזירים את השימוש למכסה של המשתמש
-async function refundOne(uid, kind, noApp) {
+async function refundOne(uid, kind) {
   const ref = db.doc(`aiQuota/${uid}`);
   try {
     await db.runTransaction(async tx => {
       const sn = await tx.get(ref); if (!sn.exists) return;
       const q = sn.data(); if (q.day !== israelDay()) return;
       const used = (q.counts && q.counts[kind]) || 0; if (used <= 0) return;
-      tx.set(ref, { ...q, counts: { ...q.counts, [kind]: used - 1, ...(noApp && q.counts.noapp > 0 ? { noapp: q.counts.noapp - 1 } : {}) }, minCount: Math.max(0, (q.minCount || 1) - 1) });
+      tx.set(ref, { ...q, counts: { ...q.counts, [kind]: used - 1 }, minCount: Math.max(0, (q.minCount || 1) - 1) });
     });
   } catch (e) { console.warn('refund', String(e && e.message).slice(0, 120)); }
 }
 // סופרים קודם, ורק אז שואלים את Gemini. הכול בטרנזקציה, אז גם הרבה בקשות בבת אחת לא עוברות את המכסה.
-// (24.12.2026, עמית) בבית הספר הרשת חוסמת את האישור של App Check, וה-AI לא ענה. מי שמחובר לחשבון מקבל תשובות גם בלי האישור, עד NOAPP_DAY ביום
-const NOAPP_DAY = 15;
-async function takeOne(uid, kind, noApp) {
+async function takeOne(uid, kind) {
   const sb = await streakBoost(uid), wx = await walletExtra(uid);
   const max = (LIMIT[kind] + (sb.add[kind] || 0) + (wx[kind] || 0)) * (await isAmb(uid) ? AMB_X : 1) * (sb.x2 ? 2 : 1);
   const ref = db.doc(`aiQuota/${uid}`);
@@ -244,11 +242,9 @@ async function takeOne(uid, kind, noApp) {
     if (q.day !== day) q = { day, counts: {} };
     const used = (q.counts && q.counts[kind]) || 0;
     if (used >= max) throw new HttpsError('resource-exhausted', 'daily-limit');
-    const na = (q.counts && q.counts.noapp) || 0;
-    if (noApp && na >= NOAPP_DAY) throw new HttpsError('resource-exhausted', 'noapp-limit');
     const minCount = q.min === min ? (q.minCount || 0) : 0;
     if (minCount >= PER_MINUTE) throw new HttpsError('resource-exhausted', 'minute-limit');
-    tx.set(ref, { day, counts: { ...(q.counts || {}), [kind]: used + 1, ...(noApp ? { noapp: na + 1 } : {}) }, min, minCount: minCount + 1, last: Date.now() });
+    tx.set(ref, { day, counts: { ...(q.counts || {}), [kind]: used + 1 }, min, minCount: minCount + 1, last: Date.now() });
   });
 }
 
@@ -292,7 +288,7 @@ async function gemini() {
 }
 
 exports.ai = onCall({
-  region: 'europe-west1', secrets: [GEMINI_KEY],   // בלי enforceAppCheck: בקשה בלי אישור עוברת עם מכסה קטנה (NOAPP_DAY)
+  region: 'europe-west1', secrets: [GEMINI_KEY], enforceAppCheck: process.env.FAKE_AI !== '1',
   timeoutSeconds: 300, memory: '512MiB', maxInstances: 10, concurrency: 40,
 }, async (req, res) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'login');
@@ -305,15 +301,13 @@ exports.ai = onCall({
   if (image === true ? kind !== 'img' : (kind === 'img' || !(MODELS.includes(model) || flashOcr || flashSmart))) throw new HttpsError('invalid-argument', 'bad-model');
   const contents = [{ role: 'user', parts: cleanParts(parts) }];
   const config = cleanConfig(cfg);
-  const noApp = !req.app && process.env.FAKE_AI !== '1';
-  if (noApp) console.log('no app check', kind);
-  if (!owner) await takeOne(req.auth.uid, kind, noApp);
+  if (!owner) await takeOne(req.auth.uid, kind);
   // (25.11.2026, עמית: "שיהיה אמיתי") לומיקס רק אחרי שה-AI באמת ענה: שאלה לעוזר – מיד; צילום/כרטיסיות/סיכום/דף תרגול – רק "כרטיס" (pend),
   // והלומיקס ניתנים כשהמשתמש באמת סיים באתר (הכניס למחברת / עבר על 5 כרטיסיות) – questDone. מי שסוגר באמצע לא מקבל
   let credited = false;
   const credit = async t => { if (credited || !String(t || '').trim()) return; credited = true; try { if (kind === 'chat' && !image) await earn(req.auth.uid, 'ask'); else if (PEND_KINDS.includes(kind)) await pendOne(req.auth.uid, kind); } catch {} };   // משימות מתחלפות: כרטיסיות, סיכום, דף תרגול   // משימת היום: לשאול את העוזר   // צילום לוח = גירים (עד 3 ביום)
-  try { await takeGlobal(kind, owner); } catch (e) { if (!owner) await refundOne(req.auth.uid, kind, noApp); throw e; }
-  const failed = async () => { if (!owner) await refundOne(req.auth.uid, kind, noApp); };
+  try { await takeGlobal(kind, owner); } catch (e) { if (!owner) await refundOne(req.auth.uid, kind); throw e; }
+  const failed = async () => { if (!owner) await refundOne(req.auth.uid, kind); };
   // מנוע טוב יותר: ישר ל-3.5 Flash, בלי לספור את התקרה החינמית שלו
   if (image !== true && PRO_KINDS.includes(kind) && (await aiConfig()).pro === true && flashDead !== israelDay()) {
     model = OCR_MODEL; flashSmart = false; flashOcr = false;
