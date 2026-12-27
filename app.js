@@ -3513,7 +3513,27 @@ async function aiExtract(prompt, part) {
   throw lastErr || new Error('empty');
 }
 // מונה שניות כדי שיהיה ברור שזה עובד
-function ticking(el, label) { const t0 = Date.now(); const f = () => { el.textContent = `${label} ${Math.round((Date.now() - t0) / 1000)} שנ׳`; }; f(); const id = setInterval(f, 500); return () => clearInterval(id); }
+function ticking(el, label) { const t0 = Date.now(); const f = () => { el.textContent = `${label} ${Math.round((Date.now() - t0) / 1000)} שנ׳`; }; f(); const id = setInterval(f, 500), off = waitTip(el); return () => { clearInterval(id); off(); }; }
+// (27.12.2026, עמית) ה-AI עובד כבר 4 שניות? מתחת לשורת ההמתנה: "ידעת ש..." עם הקישור האישי להעתקה. נעלם כשהתוצאה מוכנה.
+// רק העתקה ולא מעבר לוואטסאפ: בטלפון, יציאה מהאתר באמצע יכולה לעצור את ה-AI. מיורם טהר-לב – 100 על חבר מבית ספר אחר, כל השאר – 20
+function waitTip(el, ms = 4000) {
+  let box = null;
+  const t = setTimeout(() => {
+    if (!me || !el.isConnected) return;
+    const mon = new Date(Date.now() + 10800000).toISOString().slice(0, 7), xs = xsMine();
+    if (!xs && wallet && wallet.fm && wallet.fm.m === mon && wallet.fm.n >= 10) return;   // כבר קיבל על 10 חברים החודש
+    box = document.createElement('div'); box.className = 'wait-tip';
+    box.innerHTML = `<svg aria-hidden="true"><use href="#i-lumix"/></svg><div><small>בזמן שאני עובד על זה, ידעת?</small><b>${xs ? `${XS_NOW + XS_BONUS} לומיקס על כל חבר מבית ספר אחר שמצטרף מהקישור שלך` : '20 לומיקס על כל חבר שמצטרף מהקישור שלך'}</b></div><button type="button" class="btn btn-ghost">העתקת ההזמנה לוואטסאפ</button>`;
+    const b = box.querySelector('button');
+    b.onclick = async () => {
+      track('invite_send', { from: xs ? 'xs-wait' : 'wait' });
+      try { await navigator.clipboard.writeText(inviteText() + '\n' + inviteLink()); b.textContent = 'הועתק ✓ אפשר להדביק בוואטסאפ'; }
+      catch { const i = document.createElement('input'); i.readOnly = true; i.dir = 'ltr'; i.value = inviteLink(); i.setAttribute('aria-label', 'הקישור האישי שלך'); b.replaceWith(i); i.select(); }
+    };
+    el.after(box); track('wait_tip', { xs: xs ? 1 : 0 });
+  }, ms);
+  return () => { clearTimeout(t); if (box) box.remove(); };
+}
 const SUMMARY_PROMPT = `אתה עוזר לתלמיד בחטיבת ביניים להתכונן למבחן.
 לפניך החומר מהמחברת שלו: טקסט, ולפעמים גם תמונות של דפי מחברת בכתב יד או של הלוח.
 הכן סיכום למבחן בעברית, ברור וקצר, שכולל:
@@ -3602,9 +3622,10 @@ async function runSummary(n, text, images, topics) {
   let html = '', lastErr = null;
   const box = document.createElement('div'); box.className = 'ai-box live-read';
   const dl = document.querySelector('#dialogRoot .dialog'); if (dl) { dl.classList.add('ai-result'); dl.insertBefore(box, dl.querySelector('.btn')); }
-  aiKindNow = 'sum';
+  aiKindNow = 'sum'; const tipOff = dl ? waitTip(box) : () => {};
   try { html = await aiText([MODEL_STRONG], { temperature: 0.3, thinkingConfig: { thinkingBudget: 1024 } }, parts, t => { if (cancelled) return; const sp = document.querySelector('#dialogRoot .ai-spinner'); if (sp) sp.remove(); box.innerHTML = clean(t.replace(/^```(?:html)?\s*/i, '')); box.scrollTop = box.scrollHeight; }); }
   catch (e) { lastErr = e; }
+  tipOff();
   if (cancelled) return;
   if (!html) { showAiError(lastErr); return; }
   useOne('sum');
@@ -12797,11 +12818,12 @@ function renderFriends() {
   $('frShare').onclick = () => inviteSend('page');
   xsWire(box, 'page');
 }
-async function inviteSend(from) {
-  const url = inviteLink();
-  const text = `קיבלת הזמנה מ${(myName() || 'חבר').split(' ')[0]} לאתר "המחברות שלי"!
+const inviteText = () => `קיבלת הזמנה מ${(myName() || 'חבר').split(' ')[0]} לאתר "המחברות שלי"!
 אתר חינמי ללימודים: מצלמים את הלוח והוא נכנס למחברת, וסיכום למבחן בלחיצה.
 נכנסים מהקישור ומקבלים מתנה:`;
+async function inviteSend(from) {
+  const url = inviteLink();
+  const text = inviteText();
   track('invite_send', { from });
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'המחברות שלי', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
@@ -12846,7 +12868,7 @@ function xsDialog() {
     row.append(go, no); d.appendChild(row);
   });
 }
-if (location.hostname === 'localhost') window.__xsTest = (what, c = XS_SCHOOL, k) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; school = { c, n: 'בדיקה', g: 8, k: 3 }; if (what === 'pop') xsDialog(); if (what === 'buy') xsBought(k); if (what === 'use') { useOne(k); xsSoon(); } return xsMine(); };   // רק לבדיקה מקומית
+if (location.hostname === 'localhost') window.__xsTest = (what, c = XS_SCHOOL, k) => { me = me || { uid: 'localtest', displayName: 'בדיקה', metadata: {} }; school = { c, n: 'בדיקה', g: 8, k: 3 }; if (what === 'wait') { dialog(d => { d.innerHTML = '<h3>דף תרגול דומה</h3><p class="muted-s">מעלים את הדף מהמורה ומקבלים דף חדש כמוהו.</p><p class="tt-status" id="xsW"></p><div class="row"><button class="btn btn-primary" disabled>יצירת הדף</button><button class="btn btn-ghost">ביטול</button></div>'; }); window.__xsStop = ticking($('xsW'), 'מנתח את הדף ובונה דף חדש...'); } if (what === 'pop') xsDialog(); if (what === 'buy') xsBought(k); if (what === 'use') { useOne(k); xsSoon(); } return xsMine(); };   // רק לבדיקה מקומית
 async function inviteDialog() {
   if (!me) return;
   track('invite', {});

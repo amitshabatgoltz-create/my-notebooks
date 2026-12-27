@@ -4580,3 +4580,12 @@ html:has(#notebook:not(.hidden) .page[data-layout="pages"]),html:has(#notebook:n
 .fr-amb-ic.xs-ic{background:var(--accent-soft)}
 .fr-amb-ic.xs-ic svg{width:34px;height:34px}
 .wl-icon.xs-ic svg{width:44px;height:44px}
+/* "ידעת ש..." בזמן שה-AI עובד */
+.wait-tip{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:10px 0 14px;padding:12px 14px;border-radius:16px;background:var(--accent-soft);text-align:start;animation:fade .3s ease}
+.wait-tip>svg{width:36px;height:36px;flex:none}
+.wait-tip>div{flex:1 1 180px;display:flex;flex-direction:column;gap:2px}
+.wait-tip small{color:var(--muted);font-size:13px}
+.wait-tip b{font-size:15px;line-height:1.4}
+.wait-tip .btn{background:var(--surface,#fff);color:var(--accent)}
+.wait-tip input{flex:1 1 180px;min-width:0}
+@media (max-width:700px){.wait-tip .btn{width:100%}}
