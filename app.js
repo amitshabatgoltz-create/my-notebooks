@@ -465,6 +465,7 @@ function clean(html) {
         ch.setAttribute('data-img', id); if (/^[\w]{6,64}$/.test(u || '')) ch.setAttribute('data-u', u); return;
       }
       const isTl = ch.tagName === 'OL' && ch.classList.contains('tl');
+      const tbc = ch.tagName === 'TABLE' ? (ch.getAttribute('data-tc') || '').toLowerCase() : '';
       const al = ch.getAttribute('data-a'), dr = ch.getAttribute('dir');
       const sl = ch.tagName === 'DIV' && ch.hasAttribute('data-slide'), pb = ch.tagName === 'HR' && ch.hasAttribute('data-pb');
       const sbg = sl ? ch.getAttribute('data-sbg') : null, snotes = sl ? ch.getAttribute('data-notes') : null;
@@ -476,6 +477,7 @@ function clean(html) {
         ch.setAttribute('href', href); ch.setAttribute('target', '_blank'); ch.setAttribute('rel', 'noopener noreferrer');
       }
       if (sl) { ch.setAttribute('data-slide', ''); if (SBG_OK.includes(sbg)) ch.setAttribute('data-sbg', sbg); if (snotes && snotes.trim()) ch.setAttribute('data-notes', snotes.replace(/[ --]/g, '').slice(0, 2000)); }
+      if (/^#[0-9a-f]{6}$/.test(tbc)) { ch.setAttribute('data-tc', tbc); ch.setAttribute('style', '--tb:' + tbc); }   // צבע של טבלה
       if (pb) ch.setAttribute('data-pb', '');                                                  // מעבר לדף הבא (במחברת של דפים)                                               // שקופית (מחברת של שקופיות)
       if (fr) ch.setAttribute(fr, '');                                                          // שבר (מתמטיקה)
       if (ch.tagName === 'SPAN' && TXT_COLORS.includes(dc)) ch.setAttribute('data-c', dc);   // צבע טקסט
@@ -555,6 +557,13 @@ function nbCard(n, i) {
   const m = document.createElement('div'); m.className = 'meta'; m.textContent = n.updatedAt ? 'עודכן ' + timeAgo(n.updatedAt) : '';
   body.append(l, pv, m); b.append(cover, body);
   if (n.shareId) { const sb = document.createElement('span'); sb.className = 'nb-share'; sb.innerHTML = `<svg aria-hidden="true"><use href="#i-users"/></svg><span>${n.shareMode === 'edit' ? 'עריכה משותפת' : 'משותפת'}</span>`; cover.appendChild(sb); }
+  if (!(n.layout === 'slides' && n.stheme)) {   // כפתור "צבע" על הכרטיס (29.12.2026, עמית) – במצגת עם עיצוב הכריכה לפי העיצוב
+    const cb = document.createElement('span'); cb.className = 'nb-cbtn'; cb.setAttribute('role', 'button'); cb.tabIndex = 0; cb.title = 'שינוי הצבע של המחברת'; cb.setAttribute('aria-label', 'שינוי הצבע של ' + (n.title || 'המחברת'));
+    cb.innerHTML = ic('palette') + '<span>צבע</span>';
+    const go = e => { e.preventDefault(); e.stopPropagation(); nbColorDialog(n.id); track('nb_color_card'); };
+    cb.onclick = go; cb.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') go(e); };
+    cover.appendChild(cb);
+  }
   b.onclick = () => openNotebook(n.id);
   return b;
 }
@@ -627,7 +636,7 @@ function openNotebook(id) {
   if (openId && openId !== id) flush();
   openId = id; dirty = false; waSeen[id] = (n.wa && n.wa.at) || 0;
   $('title').value = n.title || '';
-  $('docColor').style.setProperty('--c', n.color || COLORS[0]); $('docColor').style.background = nbPaint(n.color || COLORS[0]); $('nbColorDot').style.background = nbPaint(n.color || COLORS[0]);
+  docColorSet(n.color || COLORS[0]);
   $('editor').innerHTML = clean(n.html || '');
   loadImages($('editor'));
   renderFiles($('editor'));
@@ -673,16 +682,21 @@ function nbScrollEnd(id, first) {
 $('backBtn').onclick = async () => { await flush(); stopLive(); if (document.body.classList.contains('editing-shared') && location.search) history.replaceState(null, '', location.pathname); document.body.classList.remove('editing-shared'); showLibrary(); };
 $('newBtn').onclick = () => newNotebook();
 // שינוי הצבע של מחברת פתוחה
-function nbColorDialog() {
-  const n = notebooks.find(x => x.id === openId); if (!n) return;
+// הצבע של המחברת הפתוחה: בפס למעלה, בנקודה ליד "צבע", וגם בטבלאות שבפנים (--nbc)
+function docColorSet(c) {
+  $('docColor').style.setProperty('--c', c); $('docColor').style.background = nbPaint(c); $('nbColorDot').style.background = nbPaint(c);
+  $('editor').style.setProperty('--nbc', c);
+}
+function nbColorDialog(id) {
+  const n = notebooks.find(x => x.id === (typeof id === 'string' ? id : openId)); if (!n) return;
   dialog(d => {
-    d.innerHTML = '<h3>הצבע של המחברת</h3><p>בוחרים צבע, והוא משתנה מיד: בכרטיס, ברשימה בצד ובראש המחברת.</p>';
+    d.innerHTML = '<h3>הצבע של המחברת</h3><p>בוחרים צבע, והוא משתנה מיד: בכרטיס, ברשימה בצד, בראש המחברת ובטבלאות שבתוכה.</p>';
     const pick = document.createElement('div'); pick.className = 'picker';
     COLORS.forEach(c => {
       const s = document.createElement('button'); s.type = 'button'; s.style.background = c; s.setAttribute('aria-label', 'צבע'); if (c === (n.color || COLORS[0])) s.classList.add('on');
       s.onclick = async () => {
         n.color = c; d.querySelectorAll('.picker button').forEach(x => x.classList.remove('on')); s.classList.add('on');
-        $('docColor').style.setProperty('--c', c); $('docColor').style.background = nbPaint(c); $('nbColorDot').style.background = nbPaint(c); renderSide();
+        if (n.id === openId) docColorSet(c); renderSide(); if (!$('library').classList.contains('hidden')) renderGrid();
         try { await updateDoc(nbDoc(n.id), { color: c }); if (n.shareId) updateDoc(shareDoc(n.shareId), { color: c }).catch(() => {}); } catch { toast('לא הצלחתי לשמור את הצבע'); }
       };
       pick.appendChild(s);
@@ -695,7 +709,7 @@ function nbColorDialog() {
       s.onclick = async () => {
         if (!open) { closeDialog(); showTab('fr'); return; }
         n.color = c; d.querySelectorAll('.picker button').forEach(x => x.classList.remove('on')); s.classList.add('on');
-        $('docColor').style.setProperty('--c', c); $('docColor').style.background = nbPaint(c); $('nbColorDot').style.background = nbPaint(c); renderSide();
+        if (n.id === openId) docColorSet(c); renderSide(); if (!$('library').classList.contains('hidden')) renderGrid();
         try { await updateDoc(nbDoc(n.id), { color: c }); if (n.shareId) updateDoc(shareDoc(n.shareId), { color: c }).catch(() => {}); } catch { toast('לא הצלחתי לשמור את הצבע'); }
       };
       sp.appendChild(s);
@@ -1235,7 +1249,7 @@ function placePop(p, at) {
   let y = r.bottom + 6; if (y + H > vh - 8 && above > below) y = r.top - H - 6;
   p.style.left = x + 'px'; p.style.top = Math.max(8, Math.min(y, vh - H - 8)) + 'px';
 }
-document.addEventListener('pointerdown', e => { if (edPopEl && !edPopEl.contains(e.target) && !e.target.closest('#styleBtn,#insBtn,.sel-bub,.blk-h')) closeEdPop(); }, true);
+document.addEventListener('pointerdown', e => { if (edPopEl && !edPopEl.contains(e.target) && !e.target.closest('#styleBtn,#insBtn,.sel-bub,.blk-h,.tbl-chip')) closeEdPop(); }, true);
 window.addEventListener('resize', () => closeEdPop());
 document.addEventListener('scroll', e => { if (edPopEl && !edPopEl.contains(e.target)) closeEdPop(); }, true);
 
@@ -2763,7 +2777,7 @@ function nbSettingsDialog() {
     const body = document.createElement('div'); body.className = 'wz-body';
     body.appendChild(nbSettingsUI(st, async (k, v) => {
       n[k] = v;
-      if (k === 'color') { $('docColor').style.setProperty('--c', v); $('nbColorDot').style.background = v; renderSide(); }
+      if (k === 'color') { docColorSet(v); renderSide(); }
       else if (k !== 'subject') { applyLook(n, k === 'layout'); if (k === 'layout') markDirty(); }
       try {
         await updateDoc(nbDoc(n.id), { [k]: v });
@@ -3177,9 +3191,11 @@ function tableDialog() {
         const b = document.createElement('button'); b.className = 'btn ' + (a === 'delTable' ? 'btn-danger' : 'btn-ghost'); b.textContent = label;
         b.onclick = () => { closeDialog(); tableAction(a, cell); }; grid.appendChild(b);
       });
+      const ch = document.createElement('div'); ch.className = 'tbl-size'; ch.textContent = 'צבע הטבלה';
+      const cr = tableColorRow(tableOf(cell));
       const tip = document.createElement('p'); tip.textContent = 'טיפ: מקש Tab עובר לתא הבא, ובתא האחרון מוסיף שורה.';
       const close = document.createElement('button'); close.className = 'btn btn-ghost'; close.textContent = 'סגירה'; close.onclick = closeDialog;
-      d.append(grid, tip, close);
+      d.append(ch, cr, grid, tip, close);
     });
     return;
   }
@@ -3213,6 +3229,62 @@ function tableDialog() {
   });
 }
 $('tableBtn').addEventListener('click', tableDialog);
+
+/* ---- צבע לטבלה (29.12.2026, עמית): בלי בחירה – לפי צבע המחברת. נשמר ב-data-tc ---- */
+function tableColor(t, c) {
+  if (c) { t.setAttribute('data-tc', c); t.setAttribute('style', '--tb:' + c); } else { t.removeAttribute('data-tc'); t.removeAttribute('style'); }
+  markDirty();
+}
+function tableColorRow(t, done) {
+  const box = document.createElement('div'); box.className = 'tc-row'; box.style.setProperty('--nbc', $('editor').style.getPropertyValue('--nbc') || 'var(--accent)');
+  const paint = () => { const cur = t.getAttribute('data-tc') || ''; box.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === cur)); any.classList.toggle('on', !!cur && !COLORS.includes(cur)); };
+  const add = (c, label) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = c; b.title = label; b.setAttribute('aria-label', label); b.style.background = c || 'var(--nbc,var(--accent))'; if (!c) { b.className = 'tc-nb'; b.innerHTML = '<span>כמו המחברת</span>'; }
+    b.onclick = () => { tableColor(t, c); paint(); track('table_color'); if (done) done(); }; box.appendChild(b); };
+  add('', 'כמו המחברת');
+  COLORS.forEach((c, i) => add(c, ['כחול', 'אדום', 'ירוק', 'כתום', 'סגול', 'ורוד כהה', 'ורוד', 'טורקיז', 'אפור'][i]));
+  const any = document.createElement('label'); any.className = 'tc-any'; any.title = 'כל צבע'; any.innerHTML = '<input type="color" aria-label="כל צבע">';
+  any.firstChild.value = t.getAttribute('data-tc') || COLORS[0];
+  any.firstChild.oninput = e => { tableColor(t, e.target.value.toLowerCase()); paint(); };
+  box.appendChild(any); paint();
+  return box;
+}
+// כפתור קטן מעל הטבלה שעומדים בה (או שהעכבר עליה), כדי שיראו שאפשר לשנות צבע
+const tblChip = document.createElement('button'); tblChip.type = 'button'; tblChip.className = 'tbl-chip hidden'; tblChip.innerHTML = ic('palette') + '<span>צבע הטבלה</span>';
+document.body.appendChild(tblChip);
+let tcT = null, tcHover = null;
+function tblChipUpdate() {
+  const s = getSelection(), cell = s.rangeCount && s.isCollapsed ? caretCell() : null;
+  const popOpen = !!document.querySelector('.ed-pop.tc-pop');
+  const t = popOpen ? tcT : (tcHover && tcHover.isConnected ? tcHover : cell && tableOf(cell));
+  const r = t && t.isConnected && t.getBoundingClientRect(), top0 = $('toolbar').getBoundingClientRect().bottom + 4;
+  if (!r || !edOpen() || !edCan() || !s.isCollapsed && s.toString().trim() || $('dialogRoot').firstChild || r.bottom < top0 + 40 || r.top > innerHeight - 60) { tblChip.classList.add('hidden'); if (!popOpen) tcT = null; return; }
+  tcT = t; tblChip.classList.remove('hidden');
+  tblChip.style.setProperty('--tb', t.getAttribute('data-tc') || $('editor').style.getPropertyValue('--nbc') || 'var(--accent)');
+  tblChip.style.top = Math.max(top0, r.top - tblChip.offsetHeight - 3) + 'px'; tblChip.style.left = Math.max(8, r.left) + 'px';
+}
+['mousedown', 'pointerdown'].forEach(k => tblChip.addEventListener(k, e => e.preventDefault()));
+tblChip.onclick = () => {
+  if (document.querySelector('.ed-pop.tc-pop')) { closeEdPop(); return; }
+  const t = tcT; if (!t) return;
+  edPop(tblChip, p => {
+    const h = document.createElement('div'); h.className = 'ep-h'; h.textContent = 'צבע הטבלה';
+    p.append(h, tableColorRow(t, () => { closeEdPop(); tblChipUpdate(); }));
+  }, 'tc-pop');
+};
+let tcTm = 0;
+const tblChipSoon = () => { clearTimeout(tcTm); tcTm = setTimeout(tblChipUpdate, 120); };
+document.addEventListener('selectionchange', tblChipSoon);
+document.addEventListener('scroll', () => { if (tcT) requestAnimationFrame(tblChipUpdate); }, true);
+$('editor').addEventListener('input', tblChipSoon);
+document.addEventListener('pointerover', e => {
+  if (e.pointerType !== 'mouse' || !e.target.closest || e.target.closest('.tbl-chip,.ed-pop')) return;
+  const t = e.target.closest('#editor table'); if (t === tcHover) return;
+  clearTimeout(tcTm); tcTm = setTimeout(() => { tcHover = t; tblChipUpdate(); }, t ? 80 : 500);
+});
+if (location.hostname === 'localhost') window.__tblTest = (h, nbs) => {   // רק לבדיקה מקומית
+  if (nbs) { notebooks = nbs; showLibrary('nb'); return; }
+  notebooks = [{ id: 'tb', title: 'היסטוריה', color: '#2e9e6a', html: h }]; me = me || { uid: 'localtest' }; openNotebook('tb');
+};
 
 // Tab עובר בין התאים
 $('editor').addEventListener('keydown', e => {
@@ -5891,7 +5963,7 @@ function shareRender(id, snap) {
     if (hint) { hint.classList.toggle('hidden', mine || editMode0(s)); hint.innerHTML = viewOnly ? 'שיתפו איתך <b>לצפייה בלבד</b>. כדי לערוך ביחד, בקש ממי ששיתף ללחוץ "שיתוף" ולבחור <b>עריכה משותפת</b>.' : 'אפשר לשמור עותק משלך ולערוך אותו. כדי לערוך <b>ביחד</b> באותה מחברת, בקש ממי ששיתף ללחוץ "שיתוף" ולבחור <b>עריכה משותפת</b>.'; }
     if (s.page && hint) { hint.classList.toggle('hidden', !!mine); hint.innerHTML = 'זה <b>דף אחד</b> שנשלח לכיתה. אפשר לקרוא אותו כאן, או לשמור עותק במחברות שלך ולהמשיך ממנו.'; }
     $('shOwner').textContent = mine && s.page ? 'דף ששלחת לכיתה. ככה החברים רואים אותו' : mine ? `זו המחברת שלך. ככה החברים רואים אותה (${viewOnly ? 'צפייה בלבד' : 'צפייה + שמירת עותק'})` : `שותף על ידי ${s.ownerName || 'חבר'} · עודכן ${timeAgo(s.updatedAt)}${viewOnly ? ' · צפייה בלבד' : ''}`;
-    $('shColor').style.setProperty('--c', s.color || COLORS[0]); $('shColor').style.background = nbPaint(s.color || COLORS[0]);
+    $('shColor').style.setProperty('--c', s.color || COLORS[0]); $('shBody').style.setProperty('--nbc', s.color || COLORS[0]); $('shColor').style.background = nbPaint(s.color || COLORS[0]);
     const b = $('shBody'); b.innerHTML = clean(s.html || ''); { const lk = lookOf(s); ['layout', 'stheme', 'strans', 'bg', 'font', 'fs'].forEach(k => { if (lk[k]) b.dataset[k] = lk[k]; else delete b.dataset[k]; }); } shPresentPaint();
     loadImages(b, s.owner); renderFiles(b, s.owner, true); renderCanvases(b); applyBoxSizes(b);
     const cp = $('shCopy'); cp.classList.toggle('hidden', viewOnly && !mine);
@@ -5930,7 +6002,7 @@ function openDemo() {
     <div class="db-arrow" aria-hidden="true"><svg><use href="#i-back"/></svg><small>שנייה אחת</small></div>
     <div class="db-typed"><span class="db-tag"><svg aria-hidden="true"><use href="#i-doc"/></svg>מה שהאתר הקליד</span><p><b>מחזור המים</b></p><p>1. <b>אידוי:</b> השמש מחממת את המים...</p><p>2. <b>עיבוי:</b> נוצרים עננים...</p><p class="db-more">והשאר – במחברת למטה</p></div>`;
   $('shHint').after(board);
-  $('shColor').style.setProperty('--c', DEMO_NOTEBOOK.color);
+  $('shColor').style.setProperty('--c', DEMO_NOTEBOOK.color); $('shBody').style.setProperty('--nbc', DEMO_NOTEBOOK.color);
   const hint = $('shHint'); hint.classList.remove('hidden');
   hint.classList.remove('dv-flash'); void hint.offsetWidth; hint.classList.add('dv-flash');
   hint.innerHTML = 'הנה דוגמה: ככה נראית מחברת באתר. בחשבון חינמי יש גם: <b>תמונה לטקסט</b> (מצלמים את הלוח והוא מקליד), <b>סיכום למבחן</b> בלחיצה, <b>כרטיסיות שינון</b>, <b>יומן מבחנים</b> ו<b>עוזר לימודי</b> שמסביר.';
@@ -7090,7 +7162,7 @@ function openSharedEdit(id, s) {
   if (openId) flush();
   openId = 'share:' + id; dirty = false;
   $('title').value = s.title || '';
-  $('docColor').style.setProperty('--c', s.color || COLORS[0]); $('docColor').style.background = nbPaint(s.color || COLORS[0]);
+  docColorSet(s.color || COLORS[0]);
   $('editor').innerHTML = clean(s.html || '');
   loadImages($('editor'), s.owner); renderFiles($('editor'), s.owner); renderCanvases($('editor')); applyBoxSizes($('editor'));
   $('app').classList.remove('hidden'); $('login').classList.add('hidden');
