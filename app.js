@@ -4767,7 +4767,15 @@ function cvDelItem(o, i) {
   o.items.splice(i, 1);
   o.items = o.items.filter(it => it.t !== 'k' || (it.a !== i && it.b !== i)).map(it => it.t === 'k' ? { ...it, a: it.a > i ? it.a - 1 : it.a, b: it.b > i ? it.b - 1 : it.b } : it);
 }
-const MM_BGS = ['#FFF3A3', '#DCEBFF', '#D9F5E8', '#FFE0EA', '#EEE7FF'];
+// (31.12.2026, עמית) כל התיבות במפה מתחילות בשחור, ומי שרוצה בוחר צבע לכל תיבה (או לכולן יחד)
+const MM_BG = '#1D1D1F', MM_LINE = '#8E8E98';
+const MM_BGS = [MM_BG, '#5E5CE6', '#E5484D', '#10B981', '#3B82F6', '#F59E0B', '#FFF3A3', '#DCEBFF', '#D9F5E8', '#FFE0EA', '#EEE7FF'];
+// צבע הכתב לפי הרקע: לבן על צבע חזק, שחור על צבע בהיר
+function inkOn(bg) {
+  const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(bg.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+  return .2126 * r + .7152 * g + .0722 * b > .3 ? '#1D1D1F' : '#FFFFFF';
+}
+const cvPaint = (it, bg) => { it.bg = bg; it.c = inkOn(bg); };
 // מוסיפים ענף: תיבה חדשה ליד התיבה שנבחרה, וקו ביניהן
 function cvBranch(el, o, i) {
   const p = o.items[i]; if (!p || p.t !== 'x') return;
@@ -4775,8 +4783,8 @@ function cvBranch(el, o, i) {
   const ang = (kids * 72 + 30) * Math.PI / 180, R = 210, w = 200;
   const cx = p.x + p.w / 2 + Math.cos(ang) * R, cy = p.y + 30 + Math.sin(ang) * 150;
   const x = Math.max(4, Math.min(CV_W - w - 4, cx - w / 2)), y = Math.max(6, cy - 20);
-  o.items.push({ t: 'x', x, y, w, rot: 0, s: 20, c: '#1D1D1F', bg: MM_BGS[kids % MM_BGS.length], b: false, a: 'center', text: '', f: 'rubik' });
-  const ni = o.items.length - 1; o.items.push({ t: 'k', a: i, b: ni, c: '#8E8AF5', w: 3 });
+  o.items.push({ t: 'x', x, y, w, rot: 0, s: 20, c: '#FFFFFF', bg: MM_BG, b: false, a: 'center', text: '', f: 'rubik' });
+  const ni = o.items.length - 1; o.items.push({ t: 'k', a: i, b: ni, c: MM_LINE, w: 3 });
   if (y + 80 > o.h) o.h = Math.min(3000, y + 90);
   cvSave(el, o); selectCv(el, ni); startEdit(el, ni); track('mm_branch', {});
 }
@@ -4784,13 +4792,13 @@ function cvBranch(el, o, i) {
 if (location.hostname === 'localhost') window.__mmTest = () => { const ed = $('editor'); ed.innerHTML = '<p><br></p>'; const r = document.createRange(); r.setStart(ed.firstChild, 0); getSelection().removeAllRanges(); getSelection().addRange(r); savedRange = r.cloneRange(); insertMindMap(); };   // רק לבדיקה מקומית
 function insertMindMap() {
   const el = newCvAtCaret(440), w = 200, cw = 260;
-  const items = [{ t: 'x', x: (CV_W - cw) / 2, y: 190, w: cw, rot: 0, s: 26, c: '#FFFFFF', bg: '#5E5CE6', b: true, a: 'center', text: 'הנושא', f: 'rubik' }];
+  const items = [{ t: 'x', x: (CV_W - cw) / 2, y: 190, w: cw, rot: 0, s: 26, c: '#FFFFFF', bg: MM_BG, b: true, a: 'center', text: 'הנושא', f: 'rubik' }];
   [[40, 40], [CV_W - w - 40, 40], [40, 340], [CV_W - w - 40, 340]].forEach(([x, y], k) => {
-    items.push({ t: 'x', x, y, w, rot: 0, s: 20, c: '#1D1D1F', bg: MM_BGS[k], b: false, a: 'center', text: 'רעיון ' + (k + 1), f: 'rubik' });
-    items.push({ t: 'k', a: 0, b: items.length - 1, c: '#8E8AF5', w: 3 });
+    items.push({ t: 'x', x, y, w, rot: 0, s: 20, c: '#FFFFFF', bg: MM_BG, b: false, a: 'center', text: 'רעיון ' + (k + 1), f: 'rubik' });
+    items.push({ t: 'k', a: 0, b: items.length - 1, c: MM_LINE, w: 3 });
   });
   el.setAttribute('data-cv', JSON.stringify(cvSan({ h: 440, items }))); renderCanvases(el.parentElement || $('editor')); markDirty();
-  toast('מפת מושגים: לוחצים פעמיים על תיבה כדי לכתוב, "+ ענף" מוסיף עוד תיבה מחוברת'); track('mm_new', {});
+  toast('מפת מושגים: לוחצים על תיבה כדי לשנות צבע או להוסיף ענף, ולוחצים פעמיים כדי לכתוב'); track('mm_new', {});
 }
 function autoH(el, o, st) {
   if (drag) return;
@@ -4825,7 +4833,18 @@ function placeMini(el, it) {
   else { const t = el.querySelector(`.cv-text[data-i="${selIdx}"]`); const r = t.getBoundingClientRect(), cr = el.getBoundingClientRect(); cx = r.left - cr.left + r.width / 2; top = r.top - cr.top; }
   const mt = top - 44; m.style.left = cx + 'px'; m.style.top = mt + 'px';
   // הסרגל הגדול יושב ממש מעל הסרגל הקטן, ליד הפריט
-  const bar = el.querySelector('.cv-bar'); if (bar) { bar.style.bottom = 'auto'; bar.style.top = (mt - bar.offsetHeight - 6) + 'px'; }
+  const bar = el.querySelector('.cv-bar'); if (!bar) return;
+  bar.style.bottom = 'auto'; bar.style.top = (mt - bar.offsetHeight - 6) + 'px';
+  // (31.12.2026) אין מקום מעל (הסרגל העליון היה מסתיר את הצבעים) – שני הסרגלים יורדים מתחת לפריט
+  const tb = $('toolbar').getBoundingClientRect(), cr = el.getBoundingClientRect();
+  const small = el.offsetHeight < 260 && !!el.querySelector('.cv-links');   // מפה קטנה (טלפון): מתחת לכל המפה, כדי לא להסתיר תיבות אחרות
+  if (small || cr.top + mt - bar.offsetHeight - 6 < tb.bottom + 4) {
+    const t = el.querySelector(`.cv-text[data-i="${selIdx}"]`);
+    let bot = it.t === 'l' ? Math.max(it.y1, it.y2) * k + 50 : t.getBoundingClientRect().bottom - cr.top + 46;
+    if (small) bot = Math.max(bot, el.offsetHeight + 10);
+    bar.style.top = bot + 'px';
+    if (cr.top + mt < tb.bottom + 4) m.style.top = (bot + bar.offsetHeight + 6) + 'px';
+  }
 }
 function lineEl(it, i, sel) {
   const id = 'm' + Math.random().toString(36).slice(2, 7);
@@ -4860,7 +4879,9 @@ function cvBar(o) {
   else if (it.t === 'x') h = `<select data-a="font" title="גופן">${Object.entries(FONTS).map(([k, v]) => `<option value="${k}"${k === it.f ? ' selected' : ''} style="font-family:${v[0]}">${v[1]}</option>`).join('')}</select>` + '<i></i>'
     + btn('sDown', '−', 0, 'הקטנת גופן') + `<input data-a="size" type="number" min="8" max="120" value="${Math.round(it.s)}" title="גודל גופן">` + btn('sUp', '+', 0, 'הגדלת גופן') + '<i></i>'
     + btn('branch', '＋ ענף', 0, 'עוד תיבה מחוברת בקו (מפת מושגים)') + (isMap ? btn('del', 'הסרה', 0, 'מוחק את התיבה והקווים שלה') : '') + '<i></i>' + btn('bold', '<b>B</b>', it.b, 'מודגש') + btn('align', `<svg><use href="#i-al-${{ right: 'r', center: 'c', left: 'l' }[it.a]}"/></svg>`, 0, 'יישור (ימין / שמאל / מרכז)') + '<i></i>'
-    + dots('color', TEXT_COLORS, it.c) + '<i></i><span class="lbl">רקע</span>' + dots('bg', TEXT_BGS, it.bg) + (it.rot ? '<i></i>' + btn('rot0', '⟲', 0, 'ביטול סיבוב') : '');
+    + (isMap && it.bg !== 'none' ? '<span class="lbl">צבע התיבה</span>' + dots('mbg', MM_BGS, it.bg.toUpperCase())
+        + `<label class="cv-any${MM_BGS.includes(it.bg.toUpperCase()) ? '' : ' on'}" title="כל צבע שרוצים"><input type="color" data-a="anyBg" value="${it.bg}" aria-label="כל צבע שרוצים"></label>` + btn('bgAll', 'לכולן', 0, 'לצבוע את כל התיבות במפה בצבע הזה')
+      : dots('color', TEXT_COLORS, it.c) + '<i></i><span class="lbl">רקע</span>' + dots('bg', TEXT_BGS, it.bg)) + (it.rot ? '<i></i>' + btn('rot0', '⟲', 0, 'ביטול סיבוב') : '');
   else h = btn('wDown', '−', 0, 'דק יותר') + `<span class="v">${it.w}</span>` + btn('wUp', '+', 0, 'עבה יותר') + '<i></i>' + dots('lcolor', LINE_COLORS, it.c) + '<i></i>' + btn('dash', 'מקווקו', it.d) + btn('arrow', 'חץ', it.r);
   bar.innerHTML = h; return bar;
 }
@@ -4907,7 +4928,7 @@ function startEdit(el, i) {
   t.onblur = () => {
     editing = false; el.classList.remove('editing');
     const o = cvData(el);
-    if (o.items[i] && o.items[i].t === 'x' && !o.items[i].text.trim()) { o.items.splice(i, 1); cvSave(el, o); if (selCv === el) selIdx = -1; }
+    if (o.items[i] && o.items[i].t === 'x' && !o.items[i].text.trim()) { cvDelItem(o, i); cvSave(el, o); if (selCv === el) selIdx = -1; }
     if (el.isConnected) drawCv(el);
   };
   t.onkeydown = e => { if (e.key === 'Escape') t.blur(); e.stopPropagation(); };
@@ -5020,10 +5041,19 @@ $('editor').addEventListener('pointerup', endDrag);
 $('editor').addEventListener('pointercancel', endDrag);
 
 // ---- סרגל הכלים הצף מעל הבחירה
+// לוחצים על הסרגל באמצע כתיבה: בלי זה הכתיבה נסגרת, הסרגל מצויר מחדש והלחיצה הולכת לאיבוד
+function cvQuiet(el) { const t = el.querySelector('.tx[contenteditable]'); editing = false; el.classList.remove('editing'); if (t) { t.onblur = null; t.blur(); } }
+$('editor').addEventListener('mousedown', e => {
+  if (!editing || !e.target.closest('.cv-bar, .cv-mini')) return;
+  if (e.target.closest('button')) e.preventDefault(); else if (e.target.closest('select, input, label')) cvQuiet(e.target.closest('.cv'));
+});
 $('editor').addEventListener('click', e => {
   const b = e.target.closest('.cv-bar button, .cv-mini button'); if (!b) return;
   e.preventDefault(); e.stopPropagation();
-  const el = b.closest('.cv'); const o = cvData(el); const it = o.items[selIdx]; const a = b.dataset.a, v = b.dataset.v;
+  const el = b.closest('.cv');
+  const wasEd = editing && !['del', 'dup', 'lock', 'branch'].includes(b.dataset.a);   // צבע/גודל/מודגש באמצע כתיבה – ממשיכים לכתוב
+  if (wasEd) cvQuiet(el); else if (editing) document.activeElement.blur();
+  const o = cvData(el); const it = o.items[selIdx]; const a = b.dataset.a, v = b.dataset.v;
   if (a === 'addText') return addItem('x');
   if (a === 'addH1') return addItem('x', 'h1');
   if (a === 'addH2') return addItem('x', 'h2');
@@ -5040,6 +5070,8 @@ $('editor').addEventListener('click', e => {
   else if (a === 'align') it.a = { right: 'left', left: 'center', center: 'right' }[it.a];
   else if (a === 'color') it.c = v;
   else if (a === 'bg') it.bg = v;
+  else if (a === 'mbg') { cvPaint(it, v); track('mm_color', { k: 'one' }); }
+  else if (a === 'bgAll') { o.items.forEach(x => { if (x.t === 'x' && x.bg !== 'none' && !x.lk) cvPaint(x, it.bg); }); track('mm_color', { k: 'all' }); }
   else if (a === 'rot0') it.rot = 0;
   else if (a === 'wDown') it.w = Math.max(1, it.w - 1);
   else if (a === 'wUp') it.w = Math.min(16, it.w + 1);
@@ -5049,7 +5081,7 @@ $('editor').addEventListener('click', e => {
   else if (a === 'dup') { const c = JSON.parse(JSON.stringify(it)); if (c.t === 'x') { c.x += 24; c.y += 24; } else { c.x1 += 24; c.x2 += 24; c.y1 += 24; c.y2 += 24; } o.items.push(c); cvSave(el, o); selectCv(el, o.items.length - 1); return; }
   else if (a === 'del') { cvDelItem(o, selIdx); cvSave(el, o); selectCv(el, -1); return; }
   else if (a === 'branch') { cvBranch(el, o, selIdx); return; }
-  cvSave(el, o); drawCv(el);
+  cvSave(el, o); drawCv(el); if (wasEd) startEdit(el, selIdx);
 });
 document.addEventListener('keydown', e => {
   if (!selCv || editing || e.target.closest('input,textarea')) return;
@@ -5346,6 +5378,7 @@ document.addEventListener('selectionchange', updateAlignButtons);
 $('editor').addEventListener('change', e => {
   const c = e.target.closest('.cv-bar select, .cv-bar input'); if (!c) return;
   const el = c.closest('.cv'); const o = cvData(el); const it = o.items[selIdx]; if (!it || it.lk) return;
+  if (c.dataset.a === 'anyBg') { const v = hex(c.value, ''); if (!v) return; cvPaint(it, v.toUpperCase()); track('mm_color', { k: 'any' }); }
   if (c.dataset.a === 'font') it.f = c.value;
   if (c.dataset.a === 'size') it.s = Math.max(8, Math.min(120, +c.value || it.s));
   cvSave(el, o); drawCv(el);
